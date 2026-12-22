@@ -1,0 +1,618 @@
+/**
+ * Battle Darts rules. Pure functions over a plain JSON state, so the server can
+ * store it as one row and the tests can play whole games without a network.
+ *
+ * GameState holds every secret number. It must never be sent to a client:
+ * send viewFor(state, seatId) instead.
+ */
+
+export const NUMBERS_PER_SIDE = 3
+export const MAX_PLAYERS = 4
+export const DARTS_PER_TURN = 3
+
+export type Mode = 'solo' | 'teams'
+export type Phase = 'lobby' | 'throwing' | 'confirming' | 'disputed' | 'over'
+
+/** number 0 is a miss, 25 is the bull. */
+export type Dart = { number: number; multiplier: 1 | 2 | 3 }
+
+export type Seat = { id: string; name: string; team: 0 | 1; gone: boolean }
+
+export type Side = {
+  id: string
+  name: string
+  seatIds: string[]
+  numbers: number[]
+  /** Own numbers that have been closed, by anyone. */
+  lost: number[]
+  /** Numbers this side closed that nobody was holding. */
+  closed: number[]
+  /** Opponents' numbers this side knocked out. */
+  taken: number[]
+  /** Which team member throws next time this side is up. */
+  nextMember: number
+}
+
+export type PendingHit = { number: number; ownerId: string; confirmed: boolean }
+
+export type PendingTurn = {
+  darts: Dart[]
+  hits: PendingHit[]
+  disputedBy: string | null
+  voidProposed: boolean
+}
+
+export type EventKind =
+  | 'started'
+  | 'closed'
+  | 'knockout'
+  | 'own'
+  | 'nothing'
+  | 'voided'
+  | 'skipped'
+  | 'host_confirmed'
+  | 'left'
+  | 'out'
+  | 'won'
+
+export type GameEvent = {
+  id: number
+  turn: number
+  kind: EventKind
+  /** Side that acted. */
+  sideId: string | null
+  /** Side it happened to. */
+  targetId: string | null
+  number: number | null
+  /** Player name, for events about one person. */
+  name: string | null
+}
+
+export type GameState = {
+  code: string
+  mode: Mode
+  phase: Phase
+  hostSeatId: string
+  seats: Seat[]
+  sides: Side[]
+  turnSide: number
+  turn: number
+  throwerSeatId: string | null
+  pending: PendingTurn | null
+  events: GameEvent[]
+  winnerId: string | null
+}
+
+export type Action =
+  | { type: 'set_mode'; mode: Mode }
+  | { type: 'set_team'; seatId: string; team: 0 | 1 }
+  | { type: 'start' }
+  | { type: 'submit'; darts: Dart[] }
+  | { type: 'confirm' }
+  | { type: 'dispute' }
+  | { type: 'correct' }
+  | { type: 'stand_by' }
+  | { type: 'propose_void' }
+  | { type: 'agree_void' }
+  | { type: 'host_skip' }
+  | { type: 'remove'; seatId: string }
+  | { type: 'claim_host' }
+  | { type: 'rematch' }
+
+/** A move the rules don't allow. The message is shown to the player. */
+export class RuleError extends Error {}
+
+export type Random = () => number
+
+const EVENT_LIMIT = 200
+
+export function createGame(code: string, host: { id: string; name: string }): GameState {
+  return {
+    code,
+    mode: 'solo',
+    phase: 'lobby',
+    hostSeatId: host.id,
+    seats: [{ id: host.id, name: cleanName(host.name), team: 0, gone: false }],
+    sides: [],
+    turnSide: 0,
+    turn: 0,
+    throwerSeatId: null,
+    pending: null,
+    events: [],
+    winnerId: null,
+  }
+}
+
+export function cleanName(raw: string): string {
+  const name = raw.replace(/\s+/g, ' ').trim()
+  if (name.length < 1) throw new RuleError('Enter a name.')
+  if (name.length > 16) throw new RuleError('Keep the name to 16 characters or fewer.')
+  return name
+}
+
+export function joinGame(state: GameState, seat: { id: string; name: string }): GameState {
+  if (state.phase !== 'lobby') throw new RuleError('This game has already started.')
+  if (state.seats.length >= MAX_PLAYERS) throw new RuleError('This game is full.')
+  const name = cleanName(seat.name)
+  if (state.seats.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
+    throw new RuleError(`Someone is already called ${name}. Pick another name.`)
+  }
+  const next = structuredClone(state)
+  const inTeamOne = next.seats.filter((s) => s.team === 0).length
+  next.seats.push({ id: seat.id, name, team: inTeamOne < 2 ? 0 : 1, gone: false })
+  return next
+}
+
+/** Numbers closed by one turn: two darts in it, or a double or treble. */
+export function closedBy(darts: Dart[]): number[] {
+  const hits = new Map<number, number>()
+  for (const d of darts) {
+    if (d.number >= 1 && d.number <= 20) {
+      hits.set(d.number, (hits.get(d.number) ?? 0) + d.multiplier)
+    }
+  }
+  return [...hits].filter(([, n]) => n >= 2).map(([number]) => number)
+}
+
+export function validateDarts(darts: unknown): Dart[] {
+  if (!Array.isArray(darts) || darts.length !== DARTS_PER_TURN) {
+    throw new RuleError('Enter all three darts. Use Miss for any that missed.')
+  }
+  return darts.map((d) => {
+    const number = d?.number
+    const multiplier = d?.multiplier
+    const onBoard = Number.isInteger(number) && number >= 1 && number <= 20
+    const ok =
+      (onBoard && [1, 2, 3].includes(multiplier)) ||
+      (number === 25 && [1, 2].includes(multiplier)) ||
+      (number === 0 && multiplier === 1)
+    if (!ok) throw new RuleError('That dart is not on the board.')
+    return { number, multiplier }
+  })
+}
+
+export const left = (side: Side) => side.numbers.length - side.lost.length
+
+const present = (state: GameState, side: Side) =>
+  side.seatIds.some((id) => !state.seats.find((s) => s.id === id)!.gone)
+
+const alive = (state: GameState, side: Side) => left(side) > 0 && present(state, side)
+
+const sideOf = (state: GameState, seatId: string | null) =>
+  state.sides.find((s) => seatId !== null && s.seatIds.includes(seatId)) ?? null
+
+function shuffle<T>(items: T[], random: Random): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
+function log(state: GameState, kind: EventKind, detail: Partial<GameEvent> = {}) {
+  const id = (state.events.at(-1)?.id ?? 0) + 1
+  state.events.push({
+    id,
+    turn: state.turn,
+    kind,
+    sideId: null,
+    targetId: null,
+    number: null,
+    name: null,
+    ...detail,
+  })
+  if (state.events.length > EVENT_LIMIT) state.events.shift()
+}
+
+/**
+ * Applies one action by one seat and returns the new state.
+ * `random` must be a secure source on the server, because it deals the numbers.
+ */
+export function act(state: GameState, seatId: string, action: Action, random: Random): GameState {
+  const next = structuredClone(state)
+  const seat = next.seats.find((s) => s.id === seatId)
+  if (!seat || seat.gone) throw new RuleError('You are not in this game.')
+  const isHost = next.hostSeatId === seatId
+  const mySide = sideOf(next, seatId)
+  const current = next.sides[next.turnSide] ?? null
+
+  const need = (ok: boolean, message: string) => {
+    if (!ok) throw new RuleError(message)
+  }
+  const phase = (...phases: Phase[]) =>
+    need(phases.includes(next.phase), 'The game has moved on. Have another look at the board.')
+  const host = () => need(isHost, 'Only the host can do that.')
+  const thrower = () => need(mySide !== null && mySide === current, 'It is not your turn.')
+
+  switch (action.type) {
+    case 'set_mode':
+      phase('lobby')
+      host()
+      need(action.mode === 'solo' || action.mode === 'teams', 'Unknown game type.')
+      next.mode = action.mode
+      return next
+
+    case 'set_team': {
+      phase('lobby')
+      need(isHost || action.seatId === seatId, 'Only the host can move other players.')
+      need(action.team === 0 || action.team === 1, 'Unknown team.')
+      const target = next.seats.find((s) => s.id === action.seatId)
+      need(!!target, 'That player has left.')
+      target!.team = action.team
+      return next
+    }
+
+    case 'start':
+      phase('lobby')
+      host()
+      start(next, random)
+      return next
+
+    case 'submit': {
+      phase('throwing')
+      thrower()
+      const darts = validateDarts(action.darts)
+      const hits = closedBy(darts).flatMap((number): PendingHit[] => {
+        const owner = next.sides.find(
+          (s) => s !== current && alive(next, s) && s.numbers.includes(number) && !s.lost.includes(number),
+        )
+        return owner ? [{ number, ownerId: owner.id, confirmed: false }] : []
+      })
+      next.pending = { darts, hits, disputedBy: null, voidProposed: false }
+      if (hits.length > 0) next.phase = 'confirming'
+      else resolve(next)
+      return next
+    }
+
+    case 'confirm': {
+      phase('confirming')
+      const mine = next.pending!.hits.filter((h) => h.ownerId === mySide?.id && !h.confirmed)
+      need(mine.length > 0, 'There is nothing for you to confirm.')
+      for (const h of mine) h.confirmed = true
+      if (next.pending!.hits.every((h) => h.confirmed)) resolve(next)
+      return next
+    }
+
+    case 'dispute':
+      phase('confirming')
+      need(
+        next.pending!.hits.some((h) => h.ownerId === mySide?.id && !h.confirmed),
+        'There is nothing for you to dispute.',
+      )
+      next.phase = 'disputed'
+      next.pending!.disputedBy = mySide!.id
+      next.pending!.voidProposed = false
+      return next
+
+    case 'correct':
+      phase('disputed')
+      thrower()
+      // Keep the darts so the thrower can edit them instead of starting again.
+      next.phase = 'throwing'
+      next.pending = { darts: next.pending!.darts, hits: [], disputedBy: null, voidProposed: false }
+      return next
+
+    case 'stand_by':
+      phase('disputed')
+      thrower()
+      next.phase = 'confirming'
+      next.pending!.disputedBy = null
+      next.pending!.voidProposed = false
+      return next
+
+    case 'propose_void':
+      phase('disputed')
+      thrower()
+      next.pending!.voidProposed = true
+      return next
+
+    case 'agree_void':
+      phase('disputed')
+      need(
+        next.pending!.voidProposed && next.pending!.disputedBy === mySide?.id,
+        'There is nothing for you to agree to.',
+      )
+      log(next, 'voided', { sideId: current!.id })
+      endTurn(next)
+      return next
+
+    case 'host_skip': {
+      phase('throwing', 'confirming', 'disputed')
+      host()
+      if (next.phase === 'confirming') {
+        // The owner has gone quiet, so the host vouches for the darts instead.
+        for (const h of next.pending!.hits.filter((h) => !h.confirmed)) {
+          h.confirmed = true
+          log(next, 'host_confirmed', { targetId: h.ownerId })
+        }
+        resolve(next)
+      } else {
+        log(next, 'skipped', { sideId: current!.id })
+        endTurn(next)
+      }
+      return next
+    }
+
+    case 'remove': {
+      need(isHost || action.seatId === seatId, 'Only the host can remove other players.')
+      const target = next.seats.find((s) => s.id === action.seatId && !s.gone)
+      need(!!target, 'That player has already left.')
+      remove(next, target!)
+      return next
+    }
+
+    case 'claim_host':
+      // The server only lets this through when the host is offline.
+      next.hostSeatId = seatId
+      return next
+
+    case 'rematch':
+      phase('over')
+      host()
+      next.phase = 'lobby'
+      next.seats = next.seats.filter((s) => !s.gone)
+      next.sides = []
+      next.turnSide = 0
+      next.turn = 0
+      next.throwerSeatId = null
+      next.pending = null
+      next.events = []
+      next.winnerId = null
+      return next
+
+    default:
+      throw new RuleError('Unknown action.')
+  }
+}
+
+/** Why the game can't start yet, or null when it can. */
+export function startProblem(mode: Mode, seats: { team: 0 | 1 }[]): string | null {
+  if (mode === 'solo') {
+    return seats.length < 2 ? 'You need at least two players.' : null
+  }
+  if (seats.length < 4) return `Team games need four players. ${4 - seats.length} to go.`
+  if (seats.filter((s) => s.team === 0).length !== 2) return 'Put two players in each team.'
+  return null
+}
+
+function start(state: GameState, random: Random) {
+  const problem = startProblem(state.mode, state.seats)
+  if (problem) throw new RuleError(problem)
+
+  const groups =
+    state.mode === 'solo'
+      ? state.seats.map((s) => [s])
+      : [state.seats.filter((s) => s.team === 0), state.seats.filter((s) => s.team === 1)]
+
+  const deck = shuffle(Array.from({ length: 20 }, (_, i) => i + 1), random)
+  state.sides = shuffle(groups, random).map((group, i) => ({
+    id: `side-${i + 1}`,
+    name: group.map((s) => s.name).join(' & '),
+    seatIds: group.map((s) => s.id),
+    numbers: deck.slice(i * NUMBERS_PER_SIDE, (i + 1) * NUMBERS_PER_SIDE).sort((a, b) => a - b),
+    lost: [],
+    closed: [],
+    taken: [],
+    nextMember: 0,
+  }))
+  state.phase = 'throwing'
+  state.turnSide = 0
+  state.turn = 1
+  pickThrower(state)
+  log(state, 'started', { sideId: state.sides[0]!.id })
+}
+
+/** Applies a turn that everyone affected has accepted. */
+function resolve(state: GameState) {
+  const pending = state.pending!
+  const thrower = state.sides[state.turnSide]!
+  const numbers = closedBy(pending.darts)
+  let changed = false
+
+  // Opponents first: taking the last opponent out wins, even if the same turn
+  // would also have cost the thrower their own last number.
+  for (const hit of pending.hits) {
+    const owner = state.sides.find((s) => s.id === hit.ownerId)!
+    if (owner.lost.includes(hit.number)) continue
+    owner.lost.push(hit.number)
+    thrower.taken.push(hit.number)
+    changed = true
+    log(state, 'knockout', { sideId: thrower.id, targetId: owner.id, number: hit.number })
+    if (left(owner) === 0) log(state, 'out', { targetId: owner.id })
+  }
+  if (finishIfWon(state)) return
+
+  for (const number of numbers) {
+    if (thrower.numbers.includes(number)) {
+      if (thrower.lost.includes(number)) continue
+      thrower.lost.push(number)
+      changed = true
+      log(state, 'own', { sideId: thrower.id, targetId: thrower.id, number })
+      if (left(thrower) === 0) log(state, 'out', { targetId: thrower.id })
+    } else if (!thrower.taken.includes(number) && !thrower.closed.includes(number)) {
+      thrower.closed.push(number)
+      changed = true
+      log(state, 'closed', { sideId: thrower.id, number })
+    }
+  }
+  if (!changed) log(state, 'nothing', { sideId: thrower.id })
+  if (finishIfWon(state)) return
+  endTurn(state)
+}
+
+function finishIfWon(state: GameState): boolean {
+  const standing = state.sides.filter((s) => alive(state, s))
+  if (standing.length > 1) return false
+  state.phase = 'over'
+  state.pending = null
+  state.throwerSeatId = null
+  state.winnerId = standing[0]?.id ?? null
+  log(state, 'won', { sideId: state.winnerId })
+  return true
+}
+
+function endTurn(state: GameState) {
+  const side = state.sides[state.turnSide]!
+  // Carry on from whoever actually threw, in case a partner has left.
+  const threw = side.seatIds.indexOf(state.throwerSeatId ?? '')
+  side.nextMember = ((threw < 0 ? side.nextMember : threw) + 1) % side.seatIds.length
+  state.pending = null
+  state.phase = 'throwing'
+  do {
+    state.turnSide = (state.turnSide + 1) % state.sides.length
+  } while (!alive(state, state.sides[state.turnSide]!))
+  state.turn += 1
+  pickThrower(state)
+}
+
+function pickThrower(state: GameState) {
+  const side = state.sides[state.turnSide]!
+  for (let i = 0; i < side.seatIds.length; i++) {
+    const id = side.seatIds[(side.nextMember + i) % side.seatIds.length]!
+    if (!state.seats.find((s) => s.id === id)!.gone) {
+      state.throwerSeatId = id
+      return
+    }
+  }
+  state.throwerSeatId = null
+}
+
+function remove(state: GameState, target: Seat) {
+  if (state.phase === 'lobby') {
+    if (target.id === state.hostSeatId) {
+      throw new RuleError('The host cannot leave the lobby. Close the page to abandon the game.')
+    }
+    state.seats = state.seats.filter((s) => s.id !== target.id)
+    return
+  }
+
+  target.gone = true
+  if (target.id === state.hostSeatId) {
+    const heir = state.seats.find((s) => !s.gone)
+    if (heir) state.hostSeatId = heir.id
+  }
+  if (state.phase === 'over') return
+  log(state, 'left', { name: target.name, targetId: sideOf(state, target.id)?.id ?? null })
+
+  const side = sideOf(state, target.id)!
+  if (present(state, side)) {
+    if (state.throwerSeatId === target.id) pickThrower(state)
+    return
+  }
+  // The whole side has left, so it is out of the game.
+  if (finishIfWon(state)) return
+  if (state.sides[state.turnSide] === side) {
+    endTurn(state)
+    return
+  }
+  if (state.pending && state.pending.hits.some((h) => h.ownerId === side.id)) {
+    // Nobody is left to confirm these hits, and the side is out anyway.
+    state.pending.hits = state.pending.hits.filter((h) => h.ownerId !== side.id)
+    if (state.pending.disputedBy === side.id) {
+      state.pending.disputedBy = null
+      state.phase = 'confirming'
+    }
+    if (state.phase === 'confirming' && state.pending.hits.every((h) => h.confirmed)) resolve(state)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// What each player is allowed to see
+
+export type Mark = 'own' | 'lost' | 'closed' | 'taken'
+
+export type SideView = {
+  id: string
+  name: string
+  seatIds: string[]
+  left: number
+  out: boolean
+  /** Only once the game is over. */
+  reveal: { numbers: number[]; lost: number[] } | null
+}
+
+export type PendingView = {
+  /** Every dart, for the throwing side only. */
+  darts: Dart[] | null
+  /** Hits this viewer may see: all for the thrower, their own for an owner. */
+  hits: { number: number; ownerId: string; confirmed: boolean; darts: Dart[] }[]
+  waitingFor: string[]
+  disputedBy: string | null
+  voidProposed: boolean
+}
+
+export type GameView = {
+  code: string
+  mode: Mode
+  phase: Phase
+  hostSeatId: string
+  seats: Seat[]
+  sides: SideView[]
+  turn: number
+  turnSideId: string | null
+  throwerSeatId: string | null
+  mySeatId: string | null
+  mySideId: string | null
+  marks: Record<number, Mark>
+  pending: PendingView | null
+  events: GameEvent[]
+  winnerId: string | null
+}
+
+export function viewFor(state: GameState, seatId: string | null): GameView {
+  const me = state.seats.find((s) => s.id === seatId) ?? null
+  const mine = sideOf(state, me?.id ?? null)
+  const over = state.phase === 'over'
+  const turnSide = state.phase === 'lobby' || over ? null : (state.sides[state.turnSide] ?? null)
+
+  const marks: Record<number, Mark> = {}
+  if (mine) {
+    for (const n of mine.closed) marks[n] = 'closed'
+    for (const n of mine.taken) marks[n] = 'taken'
+    for (const n of mine.numbers) marks[n] = mine.lost.includes(n) ? 'lost' : 'own'
+  }
+
+  let pending: PendingView | null = null
+  if (state.pending) {
+    const p = state.pending
+    const throwing = mine !== null && mine === turnSide
+    pending = {
+      darts: throwing ? p.darts : null,
+      hits: p.hits
+        .filter((h) => throwing || h.ownerId === mine?.id)
+        .map((h) => ({ ...h, darts: p.darts.filter((d) => d.number === h.number) })),
+      waitingFor: [...new Set(p.hits.filter((h) => !h.confirmed).map((h) => h.ownerId))],
+      disputedBy: p.disputedBy,
+      voidProposed: p.voidProposed,
+    }
+  }
+
+  return {
+    code: state.code,
+    mode: state.mode,
+    phase: state.phase,
+    hostSeatId: state.hostSeatId,
+    seats: state.seats,
+    sides: state.sides.map((s) => ({
+      id: s.id,
+      name: s.name,
+      seatIds: s.seatIds,
+      left: left(s),
+      out: !alive(state, s),
+      reveal: over ? { numbers: s.numbers, lost: s.lost } : null,
+    })),
+    turn: state.turn,
+    turnSideId: turnSide?.id ?? null,
+    throwerSeatId: state.throwerSeatId,
+    mySeatId: me?.id ?? null,
+    mySideId: mine?.id ?? null,
+    marks,
+    pending,
+    events: state.events.map((e) => {
+      const party = mine !== null && (e.sideId === mine.id || e.targetId === mine.id)
+      return over || party ? e : { ...e, number: null }
+    }),
+    winnerId: state.winnerId,
+  }
+}

@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { MarkIcon } from './Board.tsx'
+import type { Mark } from '../../shared/game.ts'
+
+export function Notice({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
+  if (!children) return null
+  return (
+    <div className="notice" role="alert">
+      <span>{children}</span>
+      {onClose && (
+        <button className="plain" onClick={onClose}>
+          Close
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Asks for a second tap before doing something that can't be taken back. */
+export function SureButton({ label, sure, onSure, disabled }: {
+  label: string
+  sure: string
+  onSure: () => void
+  disabled?: boolean
+}) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 4000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return (
+    <button
+      className={armed ? 'small armed' : 'small'}
+      disabled={disabled}
+      onClick={() => {
+        if (armed) onSure()
+        setArmed(!armed)
+      }}
+    >
+      {armed ? sure : label}
+    </button>
+  )
+}
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => ref.current?.showModal(), [])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current?.close()}
+    >
+      <div className="sheet">
+        <header>
+          <h2>{title}</h2>
+          <button className="small" onClick={() => ref.current?.close()}>
+            Close
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+export function Key({ mark, children }: { mark: Mark; children: ReactNode }) {
+  return (
+    <span className="key">
+      <svg viewBox="-8 -8 16 16" aria-hidden="true" className={`swatch swatch-${mark}`}>
+        <rect x="-8" y="-8" width="16" height="16" rx="3" />
+        <MarkIcon mark={mark} />
+      </svg>
+      {children}
+    </span>
+  )
+}
+
+export function Rules() {
+  return (
+    <div className="rules">
+      <p>Everyone gets three secret numbers. Find the others' numbers and knock them out. Last one standing wins.</p>
+      <ul>
+        <li>Throw three darts, then tap where they landed.</li>
+        <li>Two darts in the same number, or one double or treble, closes it. Hits don't carry over to your next turn.</li>
+        <li>The bull doesn't count.</li>
+      </ul>
+      <div className="keys">
+        <Key mark="own">Your number</Key>
+        <Key mark="closed">You closed it, and nobody had it</Key>
+        <Key mark="taken">You knocked out an opponent's number</Key>
+        <Key mark="lost">Your number, knocked out</Key>
+      </div>
+      <ul>
+        <li>If you hit an opponent's number, they confirm it before it counts. They can dispute where the darts landed.</li>
+        <li>Close your own number and you lose it too.</li>
+        <li>In teams, partners share three numbers and take turns throwing.</li>
+      </ul>
+    </div>
+  )
+}

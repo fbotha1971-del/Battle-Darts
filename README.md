@@ -1,0 +1,48 @@
+# Battle Darts
+
+A darts game based on Battleships, played on a real dartboard with a phone each.
+Everyone gets three secret numbers. Two darts in a number in one turn, or a
+double or treble, closes it. Last one standing wins.
+
+## How it fits together
+
+- `shared/game.ts` holds all the rules as pure functions. `viewFor` decides what
+  each player may see. The full state contains everyone's secret numbers and
+  must never leave the server.
+- `server/` is an Express app. It stores each game as one row in Postgres
+  (Supabase) and streams changes to phones with server-sent events.
+- `client/` is a React app.
+
+The list of connected phones is kept in memory, so run **one replica** only.
+
+## Run it locally
+
+You need Node 22 and Postgres.
+
+```sh
+npm install
+psql "$ADMIN_DATABASE_URL" -f db/001_init.sql   # creates the schema and the battle_darts_app role
+psql "$ADMIN_DATABASE_URL" -c "alter role battle_darts_app password 'local'"
+
+export DATABASE_URL=postgres://battle_darts_app:local@localhost:5432/postgres
+npm run dev:server   # port 3000
+npm run dev:client   # port 5173, proxies the API
+```
+
+## Check it
+
+```sh
+npm run typecheck
+TEST_DATABASE_URL=$DATABASE_URL npm test
+```
+
+Without `TEST_DATABASE_URL`, only the rules are tested.
+
+## Settings
+
+| Variable | What it does |
+| --- | --- |
+| `DATABASE_URL` | Connection string for the `battle_darts_app` role. Required. |
+| `PORT` | Port to listen on. Defaults to 3000. |
+
+Railway builds with `npm run build` and starts with `npm start`. The health check is `/healthz`.
