@@ -48,6 +48,22 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
+a.button {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: inherit;
+  text-decoration: none;
+  background: var(--panel);
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  touch-action: manipulation;
+}
+a.button:hover { border-color: var(--dim); }
+a.button:active { transform: translateY(1px); }
 button:hover:not(:disabled) { border-color: var(--dim); }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.45; cursor: default; }

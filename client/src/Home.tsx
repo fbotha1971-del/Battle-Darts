@@ -5,6 +5,7 @@ import type { GameName } from '../../shared/game.ts'
 import { Board } from './Board.tsx'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
+import { SendButtons } from './Share.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
 import { X01Rules } from './X01.tsx'
 
@@ -114,6 +115,16 @@ export function Home({ me, error, refresh, open }: Props) {
           />
           <button disabled={code.length !== 5}>Join</button>
         </form>
+      </section>
+
+      <section>
+        <h2>Invite friends to the app</h2>
+        <p className="quiet">Send them a link so they can start games of their own.</p>
+        <SendButtons
+          subject="Join me on Battle Darts"
+          text="Join me on Battle Darts. It's Battleships on a real dartboard, with Killer, 501, 301 and Kricket too. Open the link and create an account to start your own games."
+          url={location.origin}
+        />
       </section>
       <button className="plain" onClick={() => setRules(true)}>
         How to play
