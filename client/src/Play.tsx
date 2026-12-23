@@ -4,6 +4,7 @@ import { closedBy, DARTS_PER_TURN, NUMBERS_PER_SIDE, type Action, type GameEvent
 import { useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { Board, dartLabel, dartWords, type PlacedDart } from './Board.tsx'
 import { KillerPlay, ROW_NAME } from './Killer.tsx'
+import { useUnsaved } from './update.ts'
 import { Key, Notice, Rules, Sheet, SureButton } from './ui.tsx'
 
 const list = (items: (string | number)[]) =>
@@ -198,6 +199,9 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
             ))}
           </ul>
           <div className="menu-actions">
+            <button className="small" onClick={goHome}>
+              Go to the start page
+            </button>
             {isHost && game.phase !== 'over' && (
               <SureButton label={skipLabel} sure="Tap again to do it" disabled={busy} onSure={() => send({ type: 'host_skip' })} />
             )}
@@ -337,6 +341,7 @@ function Status({ game, busy, send }: { game: GameView; busy: boolean; send: Sen
 /** Where the thrower enters three darts. */
 function Entry({ game, hidden, busy, send }: { game: GameView; hidden: boolean; busy: boolean; send: Send }) {
   const [darts, setDarts] = useState<PlacedDart[]>(() => (game.pending?.darts ?? []).map((d) => ({ ...d, at: null })))
+  useUnsaved(darts.length > 0)
   const [pad, setPad] = useState(false)
   const [multiplier, setMultiplier] = useState<1 | 2 | 3>(1)
   const full = darts.length === DARTS_PER_TURN

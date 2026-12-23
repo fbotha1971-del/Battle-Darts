@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Snapshot } from '../../shared/api.ts'
+import { checkForUpdate } from './update.ts'
 import type { Action } from '../../shared/game.ts'
 
 export class ApiError extends Error {
@@ -46,6 +47,7 @@ export function useGame(code: string): Live {
   useEffect(() => {
     let stopped = false
     let source: EventSource | null = null
+    let dropped = false
     let retry: ReturnType<typeof setTimeout> | undefined
 
     const open = async () => {
@@ -62,12 +64,18 @@ export function useGame(code: string): Live {
         return
       }
       source = new EventSource(`/api/games/${code}/stream`)
-      source.onopen = () => setConnected(true)
+      source.onopen = () => {
+        setConnected(true)
+        // The server drops every phone when a new version goes live.
+        if (dropped) void checkForUpdate()
+        dropped = false
+      }
       source.onmessage = (e) => {
         const next = JSON.parse(e.data) as Snapshot
         setSnap((old) => (old && old.version > next.version ? old : next))
       }
       source.onerror = () => {
+        dropped = true
         setConnected(false)
         source?.close()
         clearTimeout(retry)

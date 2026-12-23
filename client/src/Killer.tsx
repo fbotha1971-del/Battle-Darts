@@ -5,6 +5,7 @@ import {
   addRound, checkRound, isOpen, MARKS_TO_OPEN, MAX_ROUND_MARKS, ROWS, scoringRows,
   type Card, type Level, type Row, type RoundEntry,
 } from '../../shared/killer.ts'
+import { useUnsaved } from './update.ts'
 import { SureButton } from './ui.tsx'
 
 export const ROW_NAME: Record<Row, string> = {
@@ -59,6 +60,8 @@ function Marking(props: Props) {
     ROWS.flatMap((row) => Array.from({ length: draft?.marks[row] ?? 0 }, () => row)),
   )
   const [typed, setTyped] = useState(draft?.score ? String(draft.score) : '')
+
+  useUnsaved(taps.length > 0 || typed !== '' || started !== card.started)
 
   const marks: RoundEntry['marks'] = {}
   for (const row of taps) marks[row] = (marks[row] ?? 0) + 1

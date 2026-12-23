@@ -18,7 +18,9 @@ column and types in its score each round, in an Easy or a Pro version.
   totals are worked out from them.
 - `server/` is an Express app. It stores each game as one row in Postgres
   (Supabase) and streams changes to phones with server-sent events.
-- `client/` is a React app.
+- `client/` is a React app that can be added to a phone's home screen.
+  `client/src/update.ts` reloads it when a newer version is live, but never while
+  darts are entered and not yet sent. There is no service worker, on purpose.
 
 The list of connected phones is kept in memory, so run **one replica** only.
 
