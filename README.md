@@ -27,6 +27,7 @@ In Kricket one side bats for runs while the other bowls 1 to 10 in order, then t
 - `client/` is a React app that can be added to a phone's home screen.
   `client/src/update.ts` reloads it when a newer version is live, but never while
   darts are entered and not yet sent. There is no service worker, on purpose.
+  `client/src/Scan.tsx` reads a game's QR code in the app, so home screen players don't end up in the browser.
 
 The list of connected phones is kept in memory, so run **one replica** only.
 
