@@ -5,6 +5,7 @@ import { useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { Board, dartLabel, dartWords, type PlacedDart } from './Board.tsx'
 import { KillerPlay, ROW_NAME } from './Killer.tsx'
 import { useUnsaved } from './update.ts'
+import { X01Play } from './X01.tsx'
 import { Key, Notice, Rules, Sheet, SureButton } from './ui.tsx'
 
 const list = (items: (string | number)[]) =>
@@ -48,6 +49,8 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'undone':
       return `${actor}: last round taken back to change it.`
     case 'round': {
+      if (e.bust) return `${actor} went bust and stayed on ${e.left}.`
+      if (e.left !== undefined) return `${actor} scored ${e.number}, ${e.left} left.`
       if (e.shanghai) return `${actor} hit a Shanghai!`
       const did = [
         e.rows?.length ? `opened ${list(e.rows.map((r) => ROW_NAME[r]))}` : '',
@@ -65,13 +68,13 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
   const [menu, setMenu] = useState(false)
   const [hidden, setHidden] = useState(false)
 
-  const killer = game.killer
+  const scoreboard = game.killer ?? game.x01
   const isHost = game.hostSeatId === game.mySeatId
   const myTurn = game.turnSideId !== null && game.turnSideId === game.mySideId
   const toConfirm = game.pending?.hits.some((h) => h.ownerId === game.mySideId && !h.confirmed) ?? false
   const needsMe =
     (game.phase === 'throwing' && game.throwerSeatId === game.mySeatId) ||
-    killer?.marking || (game.phase === 'confirming' && toConfirm)
+    scoreboard?.marking || (game.phase === 'confirming' && toConfirm)
   useEffect(() => {
     if (needsMe) navigator.vibrate?.(120)
   }, [needsMe])
@@ -86,7 +89,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
     game.phase === 'confirming' ? game.pending!.waitingFor : game.phase === 'over' ? [] : [game.turnSideId!]
   const waitingFor = game.sides.filter((s) => waitingIds.includes(s.id))
   const waitingAway = useSteady(
-    live.connected && !killer?.marking && waitingFor.some((s) => !s.seatIds.some((id) => online.includes(id))),
+    live.connected && !scoreboard?.marking && waitingFor.some((s) => !s.seatIds.some((id) => online.includes(id))),
     15_000,
   )
   const hostAway = useSteady(live.connected && !online.includes(game.hostSeatId), 20_000)
@@ -104,7 +107,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
       <header className="bar">
         <span className="game-code">{game.code}</span>
         <span>
-          {!killer && (
+          {!scoreboard && (
             <button className="plain" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
               {hidden ? 'Show my numbers' : 'Hide my numbers'}
             </button>
@@ -115,7 +118,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
         </span>
       </header>
 
-      {!killer && (
+      {!scoreboard && (
         <ol className="sides">
           {game.sides.map((s) => {
             const away = !s.seatIds.some((id) => online.includes(id))
@@ -136,8 +139,10 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
 
       <Notice onClose={clear}>{error}</Notice>
 
-      {killer ? (
+      {game.killer ? (
         <KillerPlay game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
+      ) : game.x01 ? (
+        <X01Play game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : game.phase === 'over' ? (
         <GameOver game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : throwing ? (

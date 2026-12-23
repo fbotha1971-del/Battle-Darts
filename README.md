@@ -6,7 +6,8 @@ double or treble, closes it. Last one standing wins.
 
 The host can also pick Killer: a chalk scoreboard for one against one or two
 teams of 2, 3 or 4, where each side marks its own
-column and types in its score each round, in an Easy or a Pro version.
+column and types in its score each round, in an Easy or a Pro version. 501 and 301
+use the same two sides: type in each round's score, count down and finish on a double.
 
 ## How it fits together
 
@@ -16,6 +17,7 @@ column and types in its score each round, in an Easy or a Pro version.
   must never leave the server.
 - `shared/killer.ts` holds the Killer rules. Only the rounds are stored; marks and
   totals are worked out from them.
+- `shared/x01.ts` holds the 501 and 301 rules, in the same way.
 - `server/` is an Express app. It stores each game as one row in Postgres
   (Supabase) and streams changes to phones with server-sent events.
 - `client/` is a React app that can be added to a phone's home screen.

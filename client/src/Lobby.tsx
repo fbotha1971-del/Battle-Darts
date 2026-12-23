@@ -1,12 +1,12 @@
 import QRCode from 'qrcode'
 import { useMemo, useState } from 'react'
 import type { Me, Snapshot } from '../../shared/api.ts'
-import { maxPlayers, startProblem, type Seat } from '../../shared/game.ts'
+import { GAMES, isScoreboard, maxPlayers, startProblem, type GameName, type Seat } from '../../shared/game.ts'
 import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { SignIn } from './Home.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
 
-export const GAME_NAME = { battle: 'Battle Darts', killer: 'Killer' }
+const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301' }
 
 export function JoinForm({ snap, me, joined, goHome }: {
   snap: Snapshot
@@ -159,7 +159,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
       </div>
 
       <div className="side-by-side" role="group" aria-label="Game">
-        {(['battle', 'killer'] as const).map((name) => (
+        {GAMES.map((name) => (
           <button
             key={name}
             aria-pressed={game.game === name}
@@ -199,7 +199,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
             disabled={!isHost || busy}
             onClick={() => send({ type: 'set_mode', mode })}
           >
-            {game.game === 'killer'
+            {isScoreboard(game.game)
               ? mode === 'solo' ? 'One against one' : 'Two teams'
               : mode === 'solo' ? 'Every player for themselves' : 'Two teams of two'}
           </button>
@@ -220,7 +220,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         ))
       )}
 
-      {isHost && game.game === 'killer' && !full && (game.mode === 'teams' || game.seats.length < 2) && (
+      {isHost && isScoreboard(game.game) && !full && (game.mode === 'teams' || game.seats.length < 2) && (
         <AddPlayer busy={busy} add={(name) => send({ type: 'add_player', name })} />
       )}
 
@@ -235,7 +235,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         <div className="foot">
           {problem && <p className="quiet">{problem}</p>}
           <button className="primary" disabled={busy || !!problem || !me?.user} onClick={() => send({ type: 'start' })}>
-            {game.game === 'killer' ? 'Start Killer' : 'Deal the numbers and start'}
+            {isScoreboard(game.game) ? `Start ${GAME_NAME[game.game]}` : 'Deal the numbers and start'}
           </button>
         </div>
       ) : (
@@ -262,7 +262,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   )
 }
 
-/** For Killer, where one phone can keep the scoreboard for everyone. */
+/** For the scoreboard games, where one phone can keep the scoreboard for everyone. */
 function AddPlayer({ busy, add }: { busy: boolean; add: (name: string) => Promise<void> }) {
   const [name, setName] = useState('')
   return (

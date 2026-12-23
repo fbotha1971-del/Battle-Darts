@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import type { Me } from '../../shared/api.ts'
-import type { Action, GameView } from '../../shared/game.ts'
+import type { GameView } from '../../shared/game.ts'
 import {
   addRound, checkRound, isOpen, MARKS_TO_OPEN, MAX_ROUND_MARKS, ROWS, scoringRows,
   type Card, type Level, type Row, type RoundEntry,
 } from '../../shared/killer.ts'
 import { useUnsaved } from './update.ts'
+import { SideHead, TakeBack, WinnerScreen, type ScoreboardProps as Props } from './Scoreboard.tsx'
 import { SureButton } from './ui.tsx'
 
 export const ROW_NAME: Record<Row, string> = {
@@ -15,15 +15,6 @@ export const ROW_NAME: Record<Row, string> = {
   bull: 'the bull',
 }
 const ROW_SHORT: Partial<Record<Row, string>> = { doubles: 'D', trebles: 'T', bull: 'B' }
-
-type Props = {
-  game: GameView
-  isHost: boolean
-  me: Me | null
-  busy: boolean
-  send: (action: Action) => Promise<void>
-  goHome: () => void
-}
 
 export function KillerPlay(props: Props) {
   const { game } = props
@@ -39,14 +30,6 @@ export function KillerPlay(props: Props) {
       <TakeBack {...props} />
     </>
   )
-}
-
-/** Lets a slip be fixed until the next side has finished its round. */
-function TakeBack({ game, busy, send }: Props) {
-  const id = game.killer!.undoSideId
-  if (!id) return null
-  const label = id === game.mySideId ? 'Change my last round' : `Change ${game.sides.find((s) => s.id === id)!.name}'s last round`
-  return <SureButton label={label} sure="Tap again to take it back" disabled={busy} onSure={() => send({ type: 'undo_round' })} />
 }
 
 function Marking(props: Props) {
@@ -172,21 +155,9 @@ function Scoreboard({ game, cards, fresh = {}, onMark }: {
   const [left, right] = cards as [Card, Card]
   const up = game.turnSideId
 
-  const head = (c: Card) => {
-    const side = game.sides.find((s) => s.id === c.sideId)!
-    return (
-      <th scope="col" className={`${c.sideId === up ? 'up' : ''} ${side.out ? 'out' : ''}`}>
-        <span className="side-name">{side.name}</span>
-        {game.mode === 'teams' && (
-          <small className="team-names">
-            {game.seats.filter((s) => side.seatIds.includes(s.id) && !s.gone).map((s) => s.name).join(', ')}
-          </small>
-        )}
-        <span className="total">{c.total}</span>
-        <small>{side.out ? 'Left' : !c.started ? 'Needs double' : c.sideId === game.mySideId ? (game.mode === 'teams' ? 'Your team' : 'You') : '\u00a0'}</small>
-      </th>
-    )
-  }
+  const head = (c: Card) => (
+    <SideHead game={game} sideId={c.sideId} total={c.total} note={c.started ? undefined : 'Needs double'} />
+  )
   const cell = (c: Card, row: Row) => {
     const n = c.marks[row] ?? 0
     const isUp = c.sideId === up
@@ -236,32 +207,12 @@ function Scoreboard({ game, cards, fresh = {}, onMark }: {
 }
 
 function Result(props: Props) {
-  const { game, isHost, me, busy, send, goHome } = props
-  const winner = game.sides.find((s) => s.id === game.winnerId)
-  const won = !!winner && winner.id === game.mySideId
-  const host = game.seats.find((s) => s.id === game.hostSeatId)
-  const total = game.killer!.cards.find((c) => c.sideId === game.winnerId)?.total
+  const { cards, shanghai } = props.game.killer!
+  const total = cards.find((c) => c.sideId === props.game.winnerId)?.total
   return (
-    <>
-      <div className={won ? 'status win' : 'status'}>
-        <h1>{won ? 'You win' : winner ? `${winner.name} wins` : 'Game over'}</h1>
-        {winner && <p>{game.killer!.shanghai ? 'Won with a Shanghai.' : `Finished on ${total} points.`}</p>}
-      </div>
-      <Scoreboard game={game} cards={game.killer!.cards} />
-      <TakeBack {...props} />
-      <div className="foot">
-        {isHost && me?.user ? (
-          <button className="primary" disabled={busy} onClick={() => send({ type: 'rematch' })}>
-            Set up a rematch
-          </button>
-        ) : (
-          <p className="quiet">
-            {isHost ? 'Only a registered member can start a rematch.' : `${host?.name} can set up a rematch.`}
-          </p>
-        )}
-        <button onClick={goHome}>Go to the start page</button>
-      </div>
-    </>
+    <WinnerScreen {...props} how={shanghai ? 'Won with a Shanghai.' : `Finished on ${total} points.`}>
+      <Scoreboard game={props.game} cards={cards} />
+    </WinnerScreen>
   )
 }
 

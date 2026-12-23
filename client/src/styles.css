@@ -229,6 +229,16 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .round-score input { padding: 0; font: 400 1.6rem var(--display); text-align: center; }
 .round p { grid-column: 1 / -1; font-size: 0.95rem; }
 
+/* 501 and 301 */
+.countdown .total { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1; }
+.countdown .mid { width: 2.6rem; font-size: 0.95rem; color: var(--dim); }
+.visit { display: grid; grid-template-columns: 1fr 1fr; align-items: baseline; }
+.visit .scored { color: var(--dim); }
+.visit .bust { color: #ff8a82; font-weight: 600; }
+.visit .rest { font: 400 1.35rem var(--display); }
+.round .ask { grid-column: 2 / -1; align-self: center; font-weight: 700; }
+.round .answers { grid-column: 1 / -1; }
+
 dialog { width: min(34rem, 100%); max-width: none; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--panel); color: inherit; overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .sheet { padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 1rem; }
