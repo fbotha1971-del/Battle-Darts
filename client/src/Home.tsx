@@ -4,6 +4,7 @@ import { api, messageOf } from './api.ts'
 import type { GameName } from '../../shared/game.ts'
 import { Board } from './Board.tsx'
 import { KillerRules } from './Killer.tsx'
+import { KricketRules } from './Kricket.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
 import { X01Rules } from './X01.tsx'
 
@@ -69,6 +70,10 @@ export function Home({ me, error, refresh, open }: Props) {
                 <small>{game === '501' ? 'Count down, finish on a double' : 'The shorter countdown'}</small>
               </button>
             ))}
+            <button disabled={busy} onClick={() => create('kricket')}>
+              <strong>Kricket</strong>
+              <small>Bat for runs, then bowl them out</small>
+            </button>
           </div>
           <p className="quiet">
             Signed in as {me.user.name}.{' '}
@@ -121,6 +126,8 @@ export function Home({ me, error, refresh, open }: Props) {
           <KillerRules />
           <h3>501 and 301</h3>
           <X01Rules />
+          <h3>Kricket</h3>
+          <KricketRules />
         </Sheet>
       )}
     </main>

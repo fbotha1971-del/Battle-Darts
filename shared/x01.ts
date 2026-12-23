@@ -22,6 +22,9 @@ export type VisitEntry = {
 /** One side's turn at the board. */
 export type Visit = VisitEntry & { turn: number; sideId: string; seatId: string | null }
 
+/** Whether three darts can add up to this. */
+export const canScore = (score: number) => !IMPOSSIBLE.includes(score)
+
 export const canFinish = (score: number) => score >= 2 && score <= HIGHEST_FINISH && !NO_FINISH.includes(score)
 
 /** 1 can't be finished, because the smallest double is 2. */
@@ -41,7 +44,7 @@ export function checkVisit(raw: any, left: number): VisitEntry | string {
     return `Three darts score from 0 to ${MAX_TURN_SCORE}.`
   }
   if (raw.bust === true) return { score, bust: true }
-  if (IMPOSSIBLE.includes(score)) return `Three darts can't score ${score}. Add it up again.`
+  if (!canScore(score)) return `Three darts can't score ${score}. Add it up again.`
   if (goesBust(left, score)) return { score, bust: true }
   if (score < left) return { score, bust: false }
   if (typeof raw.double !== 'boolean') return 'Was the last dart a double?'

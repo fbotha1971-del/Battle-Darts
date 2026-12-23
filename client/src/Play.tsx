@@ -4,6 +4,7 @@ import { closedBy, DARTS_PER_TURN, NUMBERS_PER_SIDE, type Action, type GameEvent
 import { useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { Board, dartLabel, dartWords, type PlacedDart } from './Board.tsx'
 import { KillerPlay, ROW_NAME } from './Killer.tsx'
+import { KricketPlay } from './Kricket.tsx'
 import { useUnsaved } from './update.ts'
 import { X01Play } from './X01.tsx'
 import { Key, Notice, Rules, Sheet, SureButton } from './ui.tsx'
@@ -46,9 +47,15 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'won':
       if (!e.sideId) return 'Nobody is left standing.'
       return `${actor} won.`
+    case 'tied':
+      return 'All out for the same runs. It\'s a tie.'
+    case 'innings':
+      return `${e.targetId === me ? (isPair(game, me) ? 'Your team is' : 'You are') : `${owner} ${game.mode === 'solo' ? 'is' : 'are'}`} all out for ${e.number}. The sides swap.`
     case 'undone':
       return `${actor}: last round taken back to change it.`
     case 'round': {
+      if (e.wickets) return e.wickets.length ? `${actor} bowled ${list(e.wickets)}.` : `${actor} took no wickets.`
+      if (game.kricket) return `${actor} scored ${e.number} ${e.number === 1 ? 'run' : 'runs'}.`
       if (e.bust) return `${actor} went bust and stayed on ${e.left}.`
       if (e.left !== undefined) return `${actor} scored ${e.number}, ${e.left} left.`
       if (e.shanghai) return `${actor} hit a Shanghai!`
@@ -68,7 +75,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
   const [menu, setMenu] = useState(false)
   const [hidden, setHidden] = useState(false)
 
-  const scoreboard = game.killer ?? game.x01
+  const scoreboard = game.killer ?? game.x01 ?? game.kricket
   const isHost = game.hostSeatId === game.mySeatId
   const myTurn = game.turnSideId !== null && game.turnSideId === game.mySideId
   const phoneless = game.seats.find((s) => s.id === game.throwerSeatId)?.phoneless
@@ -144,6 +151,8 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
         <KillerPlay game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : game.x01 ? (
         <X01Play game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
+      ) : game.kricket ? (
+        <KricketPlay game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : game.phase === 'over' ? (
         <GameOver game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : throwing ? (

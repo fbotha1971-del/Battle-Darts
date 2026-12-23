@@ -177,3 +177,15 @@ test('games saved before Killer existed still load and play', { skip }, async ()
   assert.equal((await ana.act(code, { type: 'start' })).status, 200)
   assert.equal(Object.keys((await ana.see(code)).game.marks).length, 3)
 })
+
+test('Kricket over HTTP: bat, then bowl', { skip }, async () => {
+  const ana = await member('Ana')
+  const { code } = (await ana.call('POST', '/api/games', { game: 'kricket' })).body
+  await ana.act(code, { type: 'add_player', name: 'Ben' })
+  assert.equal((await ana.act(code, { type: 'start' })).status, 200)
+  assert.equal((await ana.act(code, { type: 'bowl', hits: [1] })).status, 400)
+  assert.equal((await ana.act(code, { type: 'bat', runs: 60 })).status, 200)
+  assert.equal((await ana.act(code, { type: 'bowl', hits: [1, 3] })).status, 200)
+  const { innings } = (await ana.see(code)).game.kricket!.match
+  assert.deepEqual([innings[0].runs, innings[0].wickets], [60, 4])
+})
