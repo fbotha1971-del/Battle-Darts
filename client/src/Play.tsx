@@ -48,6 +48,7 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'undone':
       return `${actor}: last round taken back to change it.`
     case 'round': {
+      if (e.shanghai) return `${actor} hit a Shanghai!`
       const did = [
         e.rows?.length ? `opened ${list(e.rows.map((r) => ROW_NAME[r]))}` : '',
         e.number ? `scored ${e.number}` : '',

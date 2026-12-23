@@ -196,6 +196,8 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .reveal td.gone { color: var(--dim); text-decoration: line-through 2px var(--own); }
 
 /* Killer */
+.turn { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.turn button { flex: none; }
 .choice { display: flex; flex-direction: column; gap: 0.4rem; }
 .games button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding: 0.8rem 0.9rem; text-align: left; }
 .games strong { font: 400 1.3rem var(--display); }

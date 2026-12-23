@@ -86,6 +86,18 @@ test('the last round can be taken back and corrected, even the winning one', () 
   assert.ok(!g.events.some((e) => e.kind === 'won'))
 })
 
+test('a Shanghai wins at once, from behind and before getting in, and can be taken back', () => {
+  let g = killer(['Ana', 'Ben'], 'pro')
+  g = round(g, { 20: 3 }, 60, true)
+  const shanghai = { type: 'round', round: { marks: {}, score: 0, started: false, shanghai: true } } as const
+  assert.throws(() => run(g, 'Ana', shanghai), /not your turn/)
+  g = run(g, 'Ben', shanghai)
+  assert.deepEqual([g.phase, g.winnerId, viewFor(g, 'Ana').killer!.shanghai], ['over', 'side-2', true])
+  g = run(g, 'Ben', { type: 'undo_round' })
+  assert.deepEqual([g.phase, g.winnerId, g.throwerSeatId, card(g, 1).started, g.draft!.started], ['throwing', null, 'Ben', false, false])
+  assert.equal(round(g, {}).phase, 'throwing')
+})
+
 test('team mates share a card, take turns and may mark for each other', () => {
   let g = killer(['Ana', 'Ben', 'Cas', 'Dee'], 'easy', true)
   g = round(g, { 20: 3 }, 0, false, 'Cas')
