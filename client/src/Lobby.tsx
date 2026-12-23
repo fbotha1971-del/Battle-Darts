@@ -1,7 +1,7 @@
 import QRCode from 'qrcode'
 import { useMemo, useState } from 'react'
 import type { Me, Snapshot } from '../../shared/api.ts'
-import { MAX_PLAYERS, startProblem, type Seat } from '../../shared/game.ts'
+import { maxPlayers, startProblem, type Seat } from '../../shared/game.ts'
 import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { SignIn } from './Home.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
@@ -22,7 +22,7 @@ export function JoinForm({ snap, me, joined, goHome }: {
   const closed =
     game.phase !== 'lobby'
       ? 'This game has already started. Ask the host for a rematch when it ends, then scan the code again.'
-      : game.seats.length >= MAX_PLAYERS
+      : game.seats.length >= maxPlayers(game.game)
         ? 'This game is full.'
         : null
 
@@ -98,7 +98,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   const hostAway = useSteady(live.connected && !online.includes(game.hostSeatId), 20_000)
   const url = `${location.origin}/g/${game.code}`
   const problem = startProblem(game)
-  const full = game.seats.length >= MAX_PLAYERS
+  const full = game.seats.length >= maxPlayers(game.game)
 
   const share = async () => {
     try {
@@ -151,7 +151,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         <QR url={url} />
         <div>
           <p className="big-code">{game.code}</p>
-          <p className="quiet">{full ? 'All four players are in.' : 'Scan to join. No account needed.'}</p>
+          <p className="quiet">{full ? `All ${game.seats.length} players are in.` : 'Scan to join. No account needed.'}</p>
           <button className="small" onClick={share}>
             {copied ? 'Link copied' : 'Share link'}
           </button>
@@ -199,7 +199,9 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
             disabled={!isHost || busy}
             onClick={() => send({ type: 'set_mode', mode })}
           >
-            {mode === 'solo' ? 'Every player for themselves' : 'Two teams of two'}
+            {game.game === 'killer'
+              ? mode === 'solo' ? 'One against one' : 'Two teams'
+              : mode === 'solo' ? 'Every player for themselves' : 'Two teams of two'}
           </button>
         ))}
       </div>
@@ -218,7 +220,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         ))
       )}
 
-      {isHost && game.game === 'killer' && !full && (
+      {isHost && game.game === 'killer' && !full && (game.mode === 'teams' || game.seats.length < 2) && (
         <AddPlayer busy={busy} add={(name) => send({ type: 'add_player', name })} />
       )}
 

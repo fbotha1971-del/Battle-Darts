@@ -4,7 +4,8 @@ A darts game based on Battleships, played on a real dartboard with a phone each.
 Everyone gets three secret numbers. Two darts in a number in one turn, or a
 double or treble, closes it. Last one standing wins.
 
-The host can also pick Killer: a chalk scoreboard where each side marks its own
+The host can also pick Killer: a chalk scoreboard for one against one or two
+teams of 2, 3 or 4, where each side marks its own
 column and types in its score each round, in an Easy or a Pro version.
 
 ## How it fits together

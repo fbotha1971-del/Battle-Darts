@@ -1,5 +1,5 @@
 import {
-  cardsFor, checkRound, hasWon, isOpen, ROWS, type Card, type Level, type Round, type RoundEntry, type Row,
+  cardsFor, checkRound, hasWon, isOpen, ROWS, TEAM_SIZES, type Card, type Level, type Round, type RoundEntry, type Row,
 } from './killer.ts'
 
 /**
@@ -11,7 +11,6 @@ import {
  */
 
 export const NUMBERS_PER_SIDE = 3
-export const MAX_PLAYERS = 4
 export const DARTS_PER_TURN = 3
 
 export type GameName = 'battle' | 'killer'
@@ -131,6 +130,9 @@ export class RuleError extends Error {}
 
 export type Random = () => number
 
+/** How many can be in the lobby. startProblem checks that they fit the chosen game. */
+export const maxPlayers = (game: GameName) => (game === 'killer' ? 2 * Math.max(...TEAM_SIZES) : 4)
+
 const EVENT_LIMIT = 200
 
 export function createGame(code: string, host: { id: string; name: string }, game: GameName = 'battle'): GameState {
@@ -172,14 +174,16 @@ export function joinGame(
   seat: { id: string; name: string; phoneless?: boolean },
 ): GameState {
   if (state.phase !== 'lobby') throw new RuleError('This game has already started.')
-  if (state.seats.length >= MAX_PLAYERS) throw new RuleError('This game is full.')
+  if (state.seats.length >= maxPlayers(state.game)) throw new RuleError('This game is full.')
   const name = cleanName(seat.name)
   if (state.seats.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
     throw new RuleError(`Someone is already called ${name}. Pick another name.`)
   }
   const next = structuredClone(state)
   const inTeamOne = next.seats.filter((s) => s.team === 0).length
-  next.seats.push({ id: seat.id, name, team: inTeamOne < 2 ? 0 : 1, gone: false, phoneless: seat.phoneless })
+  // Killer teams can be any size, so fill them evenly.
+  const teamOneSize = next.game === 'killer' ? (next.seats.length + 1) / 2 : 2
+  next.seats.push({ id: seat.id, name, team: inTeamOne < teamOneSize ? 0 : 1, gone: false, phoneless: seat.phoneless })
   return next
 }
 
@@ -219,11 +223,11 @@ const present = (state: GameState, side: Side) =>
 const alive = (state: GameState, side: Side) =>
   (state.game === 'killer' || left(side) > 0) && present(state, side)
 
-/** Killer: one side's card, and those of everyone it is still playing against. */
-function killerCards(state: GameState, sideId: string): [Card, Card[]] {
-  const ids = state.sides.filter((s) => s.id === sideId || alive(state, s)).map((s) => s.id)
+/** Killer: one side's card and the other side's. */
+function killerCards(state: GameState, sideId: string): [Card, Card] {
+  const ids = state.sides.map((s) => s.id)
   const cards = cardsFor(ids, state.rounds, state.level)
-  return [cards.find((c) => c.sideId === sideId)!, cards.filter((c) => c.sideId !== sideId)]
+  return [cards.find((c) => c.sideId === sideId)!, cards.find((c) => c.sideId !== sideId)!]
 }
 
 /** Killer: you mark your own side's card, and the host marks for sides without a phone. */
@@ -321,8 +325,8 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       playing('killer')
       phase('throwing')
       need(canMark(next, seatId, current), 'It is not your turn.')
-      const [card, opponents] = killerCards(next, current!.id)
-      const entry = checkRound(action.round, card, opponents)
+      const [card, opponent] = killerCards(next, current!.id)
+      const entry = checkRound(action.round, card, opponent)
       if (typeof entry === 'string') throw new RuleError(entry)
       next.rounds.push({ ...entry, turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId })
       const [after] = killerCards(next, current!.id)
@@ -499,6 +503,16 @@ export function startProblem({ game, mode, seats }: Pick<GameState, 'game' | 'mo
   if (game === 'battle' && phoneless) {
     return `${phoneless.name} needs a phone to see their secret numbers. Remove them and have them scan the code.`
   }
+  if (game === 'killer') {
+    if (mode === 'solo') {
+      if (seats.length < 2) return 'You need two players.'
+      return seats.length > 2 ? 'This is one against one. Pick two teams, or remove a player.' : null
+    }
+    const one = seats.filter((s) => s.team === 0).length
+    const two = seats.length - one
+    return one === two && TEAM_SIZES.includes(one) ? null : 'Both teams need the same number of players: 2, 3 or 4.'
+  }
+  if (seats.length > maxPlayers(game)) return `Battle Darts takes up to ${maxPlayers(game)} players. Remove some first.`
   if (mode === 'solo') {
     return seats.length < 2 ? 'You need at least two players.' : null
   }
@@ -519,7 +533,11 @@ function start(state: GameState, random: Random) {
   const deck = shuffle(Array.from({ length: 20 }, (_, i) => i + 1), random)
   state.sides = shuffle(groups, random).map((group, i) => ({
     id: `side-${i + 1}`,
-    name: group.map((s) => s.name).join(' & '),
+    // Up to four names don't fit on a scoreboard.
+    name:
+      state.game === 'killer' && state.mode === 'teams'
+        ? `Team ${group[0]!.team + 1}`
+        : group.map((s) => s.name).join(' & '),
     seatIds: group.map((s) => s.id),
     numbers:
       state.game === 'battle'
@@ -686,8 +704,6 @@ export type PendingView = {
 export type KillerView = {
   /** In the same order as sides. */
   cards: Card[]
-  /** Sides that have left no longer hold a number open for scoring. */
-  playing: string[]
   /** Whether this viewer enters the current round. */
   marking: boolean
   /** The side whose last round this viewer may take back. */
@@ -748,7 +764,6 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     state.game === 'killer' && state.sides.length > 0
       ? {
           cards: cardsFor(state.sides.map((s) => s.id), state.rounds, state.level),
-          playing: state.sides.filter((s) => alive(state, s)).map((s) => s.id),
           marking: state.phase === 'throwing' && canMark(state, me?.id ?? null, turnSide),
           undoSideId: undoable(state, me && !me.gone ? me.id : null)?.sideId ?? null,
           draft: state.draft,

@@ -50,9 +50,9 @@ function TakeBack({ game, busy, send }: Props) {
 
 function Marking(props: Props) {
   const { game, busy, send } = props
-  const { cards, draft, playing } = game.killer!
+  const { cards, draft } = game.killer!
   const card = cards.find((c) => c.sideId === game.turnSideId)!
-  const opponents = cards.filter((c) => c !== card && playing.includes(c.sideId))
+  const opponent = cards.find((c) => c !== card)!
   const [started, setStarted] = useState(card.started || (draft?.started ?? false))
   // Taps in order, so that Undo takes off the latest one.
   const [taps, setTaps] = useState<Row[]>(() =>
@@ -63,9 +63,9 @@ function Marking(props: Props) {
   const marks: RoundEntry['marks'] = {}
   for (const row of taps) marks[row] = (marks[row] ?? 0) + 1
   const withMarks = addRound(card, { marks, score: 0, started })
-  const scoring = scoringRows(withMarks, opponents)
+  const scoring = scoringRows(withMarks, opponent)
   const round: RoundEntry = { marks, score: scoring.length ? Number(typed) : 0, started }
-  const problem = checkRound(round, card, opponents)
+  const problem = checkRound(round, card, opponent)
   const mine = game.throwerSeatId === game.mySeatId
   const who = game.seats.find((s) => s.id === game.throwerSeatId)?.name
   const finish = () => send({ type: 'round', round })
@@ -151,20 +151,22 @@ function Scoreboard({ game, cards, fresh = {}, onMark }: {
   fresh?: RoundEntry['marks']
   onMark?: (row: Row) => void
 }) {
-  const { playing } = game.killer!
-  // Numbers run down the middle, with sides split around them.
-  const split = Math.ceil(cards.length / 2)
-  const left = cards.slice(0, split)
-  const right = cards.slice(split)
+  // Numbers run down the middle, with a side either side of them.
+  const [left, right] = cards as [Card, Card]
   const up = game.turnSideId
 
   const head = (c: Card) => {
     const side = game.sides.find((s) => s.id === c.sideId)!
     return (
-      <th key={c.sideId} scope="col" className={`${c.sideId === up ? 'up' : ''} ${side.out ? 'out' : ''}`}>
+      <th scope="col" className={`${c.sideId === up ? 'up' : ''} ${side.out ? 'out' : ''}`}>
         <span className="side-name">{side.name}</span>
+        {game.mode === 'teams' && (
+          <small className="team-names">
+            {game.seats.filter((s) => side.seatIds.includes(s.id) && !s.gone).map((s) => s.name).join(', ')}
+          </small>
+        )}
         <span className="total">{c.total}</span>
-        <small>{side.out ? 'Left' : !c.started ? 'Needs double' : c.sideId === game.mySideId ? 'You' : '\u00a0'}</small>
+        <small>{side.out ? 'Left' : !c.started ? 'Needs double' : c.sideId === game.mySideId ? (game.mode === 'teams' ? 'Your team' : 'You') : '\u00a0'}</small>
       </th>
     )
   }
@@ -174,7 +176,7 @@ function Scoreboard({ game, cards, fresh = {}, onMark }: {
     const chalk = <Chalk n={n} fresh={isUp ? (fresh[row] ?? 0) : 0} />
     const said = `${n} of ${MARKS_TO_OPEN} marks${n >= MARKS_TO_OPEN ? ', open' : ''}`
     return (
-      <td key={c.sideId} className={`${isUp ? 'up' : ''} ${isOpen(c, row) ? 'open' : ''}`}>
+      <td className={`${isUp ? 'up' : ''} ${isOpen(c, row) ? 'open' : ''}`}>
         {isUp && onMark && n < MARKS_TO_OPEN ? (
           <button aria-label={`Mark ${ROW_NAME[row]}, ${said}`} onClick={() => onMark(row)}>
             {chalk}
@@ -193,21 +195,21 @@ function Scoreboard({ game, cards, fresh = {}, onMark }: {
     <table className="scoreboard">
       <thead>
         <tr>
-          {left.map(head)}
+          {head(left)}
           <td className="mid" />
-          {right.map(head)}
+          {head(right)}
         </tr>
       </thead>
       <tbody>
         {ROWS.map((row) => {
-          const done = cards.filter((c) => playing.includes(c.sideId)).every((c) => isOpen(c, row))
+          const done = cards.every((c) => isOpen(c, row))
           return (
             <tr key={row} className={done ? 'done' : ''}>
-              {left.map((c) => cell(c, row))}
+              {cell(left, row)}
               <th scope="row" className="mid" aria-label={`${ROW_NAME[row]}${done ? ', finished' : ''}`}>
                 <span>{ROW_SHORT[row] ?? row}</span>
               </th>
-              {right.map((c) => cell(c, row))}
+              {cell(right, row)}
             </tr>
           )
         })}
@@ -222,11 +224,10 @@ function Result(props: Props) {
   const won = !!winner && winner.id === game.mySideId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   const total = game.killer!.cards.find((c) => c.sideId === game.winnerId)?.total
-  const pair = (winner?.seatIds.length ?? 1) > 1
   return (
     <>
       <div className={won ? 'status win' : 'status'}>
-        <h1>{won ? 'You win' : winner ? `${winner.name} ${pair ? 'win' : 'wins'}` : 'Game over'}</h1>
+        <h1>{won ? 'You win' : winner ? `${winner.name} wins` : 'Game over'}</h1>
         {winner && <p>Finished on {total} points.</p>}
       </div>
       <Scoreboard game={game} cards={game.killer!.cards} />
@@ -250,14 +251,17 @@ function Result(props: Props) {
 export function KillerRules({ level }: { level?: Level }) {
   return (
     <div className="rules">
-      <p>Open every number on the board and finish with the highest score.</p>
+      <p>
+        One player against one, or two teams of 2, 3 or 4. Open everything on the board and finish with the highest score.
+      </p>
       <ul>
         <li>The board has 20 down to 10, any double (D), any treble (T) and the bull.</li>
-        <li>Three marks open a number. A single is one mark, a double two and a treble three.</li>
+        <li>Three marks open a number. They can come in different rounds. A single is one mark, a double two and a treble three.</li>
         <li>You can mark a double or treble on its number, or as one mark on the D or T row.</li>
-        <li>Once a number is open, more hits on it score what the dart is worth, until everyone else has opened it too.</li>
+        <li>Once a number is open, more hits on it score what the dart is worth, until the other side has closed it with three marks too.</li>
         <li>After your three darts, tap your marks, type your score for the round and finish.</li>
-        <li>You win as soon as you have everything open and nobody is ahead of you.</li>
+        <li>You win as soon as you have everything open and the other side isn't ahead of you.</li>
+        <li>In teams, partners share a column and take turns throwing.</li>
       </ul>
       <p>
         <strong>Easy{level === 'easy' && ' (this game)'}:</strong> every double and treble counts on the D and T rows, even

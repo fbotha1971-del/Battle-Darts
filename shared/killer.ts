@@ -1,5 +1,6 @@
 /**
- * Killer: a chalk scoreboard. Each side marks its own column and types in what
+ * Killer: a chalk scoreboard for two sides, either one player against one or two
+ * teams of the same size. Each side marks its own column and types in what
  * it scored, as on a pub board, so the app checks entries but doesn't work out
  * the score from the darts.
  *
@@ -14,6 +15,7 @@ export type Row = (typeof ROWS)[number]
 export type Level = 'easy' | 'pro'
 export type Marks = Partial<Record<Row, number>>
 
+export const TEAM_SIZES = [2, 3, 4]
 export const MARKS_TO_OPEN = 3
 /** Three trebles. */
 export const MAX_ROUND_MARKS = 9
@@ -32,9 +34,9 @@ export type Card = { sideId: string; started: boolean; marks: Marks; total: numb
 
 export const isOpen = (card: Card, row: Row) => (card.marks[row] ?? 0) >= MARKS_TO_OPEN
 
-/** Rows this side has open that at least one opponent still has to open. */
-export const scoringRows = (card: Card, opponents: Card[]) =>
-  ROWS.filter((row) => isOpen(card, row) && opponents.some((o) => !isOpen(o, row)))
+/** Rows this side has open that the other side still has to close. */
+export const scoringRows = (card: Card, opponent: Card) =>
+  ROWS.filter((row) => isOpen(card, row) && !isOpen(opponent, row))
 
 export function addRound(card: Card, round: RoundEntry): Card {
   const marks = { ...card.marks }
@@ -51,7 +53,7 @@ export function cardsFor(sideIds: string[], rounds: Round[], level: Level): Card
 }
 
 /** Checks one round as typed in by a player. Returns it cleaned up, or what is wrong with it. */
-export function checkRound(raw: any, card: Card, opponents: Card[]): RoundEntry | string {
+export function checkRound(raw: any, card: Card, opponent: Card): RoundEntry | string {
   const score = raw?.score
   if (!Number.isInteger(score) || score < 0 || score > MAX_ROUND_SCORE) {
     return `A round scores from 0 to ${MAX_ROUND_SCORE}.`
@@ -69,12 +71,12 @@ export function checkRound(raw: any, card: Card, opponents: Card[]): RoundEntry 
   const started = card.started || raw.started === true
   if (!started && (count > 0 || score > 0)) return 'You need a double to get into the game first.'
   const entry = { marks, score, started }
-  if (score > 0 && scoringRows(addRound(card, entry), opponents).length === 0) {
-    return 'You can only score on a number you have open and an opponent does not.'
+  if (score > 0 && scoringRows(addRound(card, entry), opponent).length === 0) {
+    return 'You can only score on a number you have open and the other side does not.'
   }
   return entry
 }
 
-/** A side with everything open wins once nobody is ahead of it. */
-export const hasWon = (card: Card, opponents: Card[]) =>
-  ROWS.every((row) => isOpen(card, row)) && opponents.every((o) => o.total <= card.total)
+/** A side with everything open wins unless the other side is ahead. */
+export const hasWon = (card: Card, opponent: Card) =>
+  ROWS.every((row) => isOpen(card, row)) && opponent.total <= card.total
