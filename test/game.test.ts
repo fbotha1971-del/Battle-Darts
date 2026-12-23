@@ -93,6 +93,40 @@ test('closing your own number costs that number and nothing more', () => {
   assert.equal(g.phase, 'throwing')
 })
 
+test('a number you close on yourself turns gold for every opponent, and only that one', () => {
+  let g = solo(3)
+  const [a, b, c] = [seat(g, 0), seat(g, 1), seat(g, 2)]
+  g = throws(g, D(1), MISS, MISS)
+  for (const viewer of [b, c]) {
+    const view = viewFor(g, viewer)
+    assert.equal(view.marks[1], 'taken')
+    assert.equal(view.marks[2], undefined)
+    assert.equal(view.events.find((e) => e.kind === 'own')!.number, 1)
+  }
+  assert.equal(viewFor(g, a).marks[1], 'lost')
+  assert.deepEqual(viewFor(g, null).marks, {})
+
+  // Hitting it again changes nothing.
+  g = throws(g, D(1), MISS, MISS)
+  assert.equal(viewFor(g, b).marks[1], 'taken')
+  assert.equal(g.events.at(-1)!.kind, 'nothing')
+
+  // A number knocked out by an opponent stays between the two of them.
+  g = run(throws(g, D(4), MISS, MISS), b, { type: 'confirm' })
+  assert.equal(viewFor(g, c).marks[4], 'taken')
+  assert.equal(viewFor(g, a).marks[4], undefined)
+})
+
+test('in teams, both opponents see gold and both partners see it lost', () => {
+  let g = run(lobby('Ana', 'Ben', 'Cas', 'Dee'), 'Ana', { type: 'set_mode', mode: 'teams' })
+  g = run(g, 'Ana', { type: 'start' })
+  const [x, y] = g.sides
+  const n = x!.numbers[0]!
+  g = throws(g, D(n), MISS, MISS)
+  for (const id of x!.seatIds) assert.equal(viewFor(g, id).marks[n], 'lost')
+  for (const id of y!.seatIds) assert.equal(viewFor(g, id).marks[n], 'taken')
+})
+
 test('losing your last number to yourself puts you out', () => {
   let g = solo(3)
   g = throws(g, D(1), D(2), D(3))
@@ -172,6 +206,53 @@ test('teams share numbers and take turns throwing', () => {
   assert.deepEqual(viewFor(g, x!.seatIds[0]!).marks, viewFor(g, x!.seatIds[1]!).marks)
 })
 
+/** Ana and Ben on phones, one in each team, with partners typed in by name. */
+function twoPhones() {
+  let g = run(lobby('Ana', 'Ben'), 'Ana', { type: 'set_mode', mode: 'teams' })
+  g = run(g, 'Ana', { type: 'add_player', name: 'Cas' })
+  return run(g, 'Ben', { type: 'add_player', name: 'Dee' })
+}
+
+test('two phones can play a team game, with partners typed in', () => {
+  let g = twoPhones()
+  assert.deepEqual(g.seats.map((s) => [s.name, s.team]), [['Ana', 0], ['Ben', 1], ['Cas', 0], ['Dee', 1]])
+  assert.throws(() => run(g, 'Ben', { type: 'add_player', name: 'Eve' }), /already has two/)
+  g = run(g, 'Ana', { type: 'start' })
+  const phones = g.sides.map((s) => s.seatIds[0]!)
+  const threw: string[] = []
+  for (let i = 0; i < 4; i++) {
+    threw.push(g.seats.find((s) => s.id === g.throwerSeatId)!.name)
+    assert.throws(() => run(g, phones[1 - (i % 2)]!, { type: 'submit', darts: [MISS, MISS, MISS] }), /not your turn/)
+    g = run(g, phones[i % 2]!, { type: 'submit', darts: [MISS, MISS, MISS] })
+  }
+  assert.deepEqual([...threw].sort(), ['Ana', 'Ben', 'Cas', 'Dee'])
+
+  const target = g.sides[1]!.numbers[0]!
+  g = run(g, phones[0]!, { type: 'submit', darts: [D(target), MISS, MISS] })
+  g = run(g, phones[1]!, { type: 'confirm' })
+  assert.equal(left(g.sides[1]!), 2)
+})
+
+test('each phone manages only its own typed-in partner, and every team needs a phone', () => {
+  const g = twoPhones()
+  const [cas, dee] = [g.seats[2]!.id, g.seats[3]!.id]
+  assert.throws(() => run(g, 'Ben', { type: 'remove', seatId: cas }), /Only the host/)
+  assert.equal(run(g, 'Ben', { type: 'remove', seatId: dee }).seats.length, 3)
+  assert.throws(() => run(lobby('Ana', 'Ben'), 'Ana', { type: 'add_player', name: 'Cas' }), /needs a phone/)
+
+  let bad = run(g, 'Ana', { type: 'set_team', seatId: 'Ben', team: 0 })
+  bad = run(bad, 'Ana', { type: 'set_team', seatId: cas, team: 1 })
+  assert.throws(() => run(bad, 'Ana', { type: 'start' }), /Team 2 needs a phone/)
+  assert.throws(() => run(run(g, 'Ana', { type: 'set_mode', mode: 'solo' }), 'Ana', { type: 'start' }), /needs a phone/)
+})
+
+test('a team is out when its only phone leaves', () => {
+  let g = run(twoPhones(), 'Ana', { type: 'start' })
+  g = run(g, 'Ben', { type: 'remove', seatId: 'Ben' })
+  assert.equal(g.phase, 'over')
+  assert.equal(g.sides.find((s) => s.id === g.winnerId)!.name, 'Ana & Cas')
+})
+
 test('uneven teams and single players cannot start; only the host can', () => {
   assert.throws(() => run(lobby('Ana'), 'Ana', { type: 'start' }), RuleError)
   assert.throws(() => run(lobby('Ana', 'Ben'), 'Ben', { type: 'start' }), RuleError)
@@ -244,7 +325,9 @@ test('no view ever leaks a number the player should not know', () => {
         const view = viewFor(g, viewer)
         const mine = g.sides.find((s) => viewer && s.seatIds.includes(viewer))
         const throwing = mine && mine === g.sides[g.turnSide]
-        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed] : [])
+        // Numbers their owners closed themselves are announced to all players.
+        const announced = g.events.filter((e) => e.kind === 'own').map((e) => e.number!)
+        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : [])
         for (const n of Object.keys(view.marks)) assert.ok(known.has(Number(n)))
         for (const s of view.sides) assert.equal(s.reveal, null)
         for (const e of view.events) assert.ok(e.number === null || known.has(e.number))

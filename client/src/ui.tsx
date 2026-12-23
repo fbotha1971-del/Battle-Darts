@@ -97,13 +97,13 @@ function BattleRules() {
       <div className="keys">
         <Key mark="own">Your number</Key>
         <Key mark="closed">You closed it, and nobody had it</Key>
-        <Key mark="taken">You knocked out an opponent's number</Key>
+        <Key mark="taken">An opponent's number, knocked out</Key>
         <Key mark="lost">Your number, knocked out</Key>
       </div>
       <ul>
         <li>If you hit an opponent's number, they confirm it before it counts. They can dispute where the darts landed.</li>
-        <li>Close your own number and you lose it too.</li>
-        <li>In teams, partners share three numbers and take turns throwing.</li>
+        <li>Close your own number and you lose it too. It turns gold on your opponents' boards.</li>
+        <li>In teams, partners share three numbers and take turns throwing. One phone per team is enough.</li>
       </ul>
     </div>
   )

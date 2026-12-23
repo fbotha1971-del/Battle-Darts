@@ -1,6 +1,6 @@
 # Battle Darts
 
-A darts game based on Battleships, played on a real dartboard with a phone each.
+A darts game based on Battleships, played on a real dartboard with a phone each, or one per team.
 Everyone gets three secret numbers. Two darts in a number in one turn, or a
 double or treble, closes it. Last one standing wins.
 
