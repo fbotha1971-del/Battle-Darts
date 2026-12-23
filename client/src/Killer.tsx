@@ -13,7 +13,7 @@ export const ROW_NAME: Record<Row, string> = {
   trebles: 'trebles',
   bull: 'the bull',
 }
-const ROW_SHORT: Partial<Record<Row, string>> = { doubles: 'D', trebles: 'T', bull: 'Bull' }
+const ROW_SHORT: Partial<Record<Row, string>> = { doubles: 'D', trebles: 'T', bull: 'B' }
 
 type Props = {
   game: GameView
@@ -260,7 +260,7 @@ export function KillerRules({ level }: { level?: Level }) {
         One player against one, or two teams of 2, 3 or 4. Open everything on the board and finish with the highest score.
       </p>
       <ul>
-        <li>The board has 20 down to 10, any double (D), any treble (T) and the bull.</li>
+        <li>The board has 20 down to 10, any double (D), any treble (T) and the bull (B).</li>
         <li>Three marks open a number. They can come in different rounds. A single is one mark, a double two and a treble three.</li>
         <li>You can mark a double or treble on its number, or as one mark on the D or T row.</li>
         <li>Once a number is open, more hits on it score what the dart is worth, until the other side has closed it with three marks too.</li>
