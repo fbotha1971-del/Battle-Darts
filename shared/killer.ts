@@ -27,6 +27,8 @@ export type RoundEntry = {
   score: number
   /** Pro: the side is in the game, because it has hit its opening double. */
   started: boolean
+  /** A single, double and treble of one number in the same turn. Wins outright. */
+  shanghai?: boolean
 }
 export type Round = RoundEntry & { turn: number; sideId: string; seatId: string | null }
 
@@ -68,9 +70,11 @@ export function checkRound(raw: any, card: Card, opponent: Card): RoundEntry | s
   }
   if (count > MAX_ROUND_MARKS) return `Three darts can't make more than ${MAX_ROUND_MARKS} marks.`
 
-  const started = card.started || raw.started === true
+  // A Shanghai has a double in it, so it also gets a side into a Pro game.
+  const shanghai = raw.shanghai === true
+  const started = card.started || raw.started === true || shanghai
   if (!started && (count > 0 || score > 0)) return 'You need a double to get into the game first.'
-  const entry = { marks, score, started }
+  const entry: RoundEntry = { marks, score, started, ...(shanghai && { shanghai }) }
   if (score > 0 && scoringRows(addRound(card, entry), opponent).length === 0) {
     return 'You can only score on a number you have open and the other side does not.'
   }

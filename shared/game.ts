@@ -81,6 +81,8 @@ export type GameEvent = {
   name: string | null
   /** Killer: rows opened in this round. */
   rows?: Row[]
+  /** Killer: this round won the game with a Shanghai. */
+  shanghai?: boolean
 }
 
 export type GameState = {
@@ -331,7 +333,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       next.rounds.push({ ...entry, turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId })
       const [after] = killerCards(next, current!.id)
       const rows = ROWS.filter((row) => isOpen(after, row) && !isOpen(card, row))
-      log(next, 'round', { sideId: current!.id, number: entry.score, rows })
+      log(next, 'round', { sideId: current!.id, number: entry.score, rows, shanghai: entry.shanghai })
       if (!finishIfWon(next)) endTurn(next)
       return next
     }
@@ -349,7 +351,9 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       const side = next.sides[next.turnSide]!
       side.nextMember = Math.max(0, side.seatIds.indexOf(last.seatId ?? ''))
       pickThrower(next)
-      next.draft = { marks: last.marks, score: last.score, started: last.started }
+      // A Shanghai tapped by mistake doesn't mean the side got its opening double.
+      const started = last.shanghai ? Object.keys(last.marks).length > 0 : last.started
+      next.draft = { marks: last.marks, score: last.score, started }
       log(next, 'undone', { sideId: last.sideId })
       return next
     }
@@ -597,7 +601,10 @@ function finishIfWon(state: GameState): boolean {
   const standing = state.sides.filter((s) => alive(state, s))
   let winner = standing[0] ?? null
   if (standing.length > 1) {
-    const finished = state.game === 'killer' && standing.find((s) => hasWon(...killerCards(state, s.id)))
+    const last = state.rounds.at(-1)
+    const finished = last?.shanghai
+      ? state.sides.find((s) => s.id === last.sideId)
+      : state.game === 'killer' && standing.find((s) => hasWon(...killerCards(state, s.id)))
     if (!finished) return false
     winner = finished
   }
@@ -709,6 +716,8 @@ export type KillerView = {
   /** The side whose last round this viewer may take back. */
   undoSideId: string | null
   draft: RoundEntry | null
+  /** The game was won with a Shanghai. */
+  shanghai: boolean
 }
 
 export type GameView = {
@@ -767,6 +776,7 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
           marking: state.phase === 'throwing' && canMark(state, me?.id ?? null, turnSide),
           undoSideId: undoable(state, me && !me.gone ? me.id : null)?.sideId ?? null,
           draft: state.draft,
+          shanghai: over && state.rounds.at(-1)?.shanghai === true,
         }
       : null
 

@@ -71,12 +71,21 @@ function Marking(props: Props) {
   const problem = checkRound(round, card, opponent)
   const mine = game.throwerSeatId === game.mySeatId
   const who = game.seats.find((s) => s.id === game.throwerSeatId)?.name
+  const shanghai = () =>
+    send({
+      type: 'round',
+      // Half-entered marks shouldn't stand in the way of the win.
+      round: { ...(typeof problem === 'string' ? { marks: {}, score: 0, started } : round), shanghai: true },
+    })
   const finish = () => send({ type: 'round', round })
 
   return (
     <>
       <div className="status">
-        <h1>{mine ? 'Your throw' : `${who} to throw`}</h1>
+        <div className="turn">
+          <h1>{mine ? 'Your throw' : `${who} to throw`}</h1>
+          <SureButton label="Shanghai!" sure="Tap again to win" disabled={busy} onSure={shanghai} />
+        </div>
         <p>
           {started
             ? `Tap ${mine ? 'your' : 'their'} column once for every hit.`
@@ -236,7 +245,7 @@ function Result(props: Props) {
     <>
       <div className={won ? 'status win' : 'status'}>
         <h1>{won ? 'You win' : winner ? `${winner.name} wins` : 'Game over'}</h1>
-        {winner && <p>Finished on {total} points.</p>}
+        {winner && <p>{game.killer!.shanghai ? 'Won with a Shanghai.' : `Finished on ${total} points.`}</p>}
       </div>
       <Scoreboard game={game} cards={game.killer!.cards} />
       <TakeBack {...props} />
@@ -269,6 +278,10 @@ export function KillerRules({ level }: { level?: Level }) {
         <li>Once a number is open, more hits on it score what the dart is worth, until the other side has closed it with three marks too.</li>
         <li>After your three darts, tap your marks, type your score for the round and finish.</li>
         <li>You win as soon as you have everything open and the other side isn't ahead of you.</li>
+        <li>
+          Shanghai: hit a single, a double and a treble of the same number in one turn and you win on the spot, whatever the
+          score. Tap Shanghai at the top.
+        </li>
         <li>In teams, partners share a column and take turns throwing.</li>
       </ul>
       <p>
