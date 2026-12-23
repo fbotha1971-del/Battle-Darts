@@ -5,6 +5,7 @@ import type { GameName } from '../../shared/game.ts'
 import { Board } from './Board.tsx'
 import { KillerRules } from './Killer.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
+import { X01Rules } from './X01.tsx'
 
 type Props = {
   me: Me | null
@@ -62,6 +63,12 @@ export function Home({ me, error, refresh, open }: Props) {
               <strong>Killer</strong>
               <small>Scoreboard, Easy or Pro</small>
             </button>
+            {(['501', '301'] as const).map((game) => (
+              <button key={game} disabled={busy} onClick={() => create(game)}>
+                <strong>{game}</strong>
+                <small>{game === '501' ? 'Count down, finish on a double' : 'The shorter countdown'}</small>
+              </button>
+            ))}
           </div>
           <p className="quiet">
             Signed in as {me.user.name}.{' '}
@@ -112,6 +119,8 @@ export function Home({ me, error, refresh, open }: Props) {
           <Rules />
           <h3>Killer</h3>
           <KillerRules />
+          <h3>501 and 301</h3>
+          <X01Rules />
         </Sheet>
       )}
     </main>

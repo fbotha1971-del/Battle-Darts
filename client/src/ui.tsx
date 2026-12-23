@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MarkIcon } from './Board.tsx'
 import type { GameView, Mark } from '../../shared/game.ts'
 import { KillerRules } from './Killer.tsx'
+import { X01Rules } from './X01.tsx'
 
 export function Notice({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   if (!children) return null
@@ -80,7 +81,8 @@ export function Key({ mark, children }: { mark: Mark; children: ReactNode }) {
 }
 
 export function Rules({ game }: { game?: Pick<GameView, 'game' | 'level'> }) {
-  return game?.game === 'killer' ? <KillerRules level={game.level} /> : <BattleRules />
+  if (!game || game.game === 'battle') return <BattleRules />
+  return game.game === 'killer' ? <KillerRules level={game.level} /> : <X01Rules start={game.game} />
 }
 
 function BattleRules() {
