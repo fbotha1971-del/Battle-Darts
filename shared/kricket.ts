@@ -11,11 +11,12 @@ import { canScore, MAX_TURN_SCORE } from './x01.ts'
  */
 
 export const WICKETS = 10
-export const MAX_HITS = 3
+/** Three trebles. */
+export const MAX_ROUND_WICKETS = 9
 
 export type Bat = { runs: number }
-/** Each dart that hit the number it had to: 1 for a single, 2 for a double, 3 for a treble. */
-export type Bowl = { hits: number[] }
+/** How many numbers went down. A single takes one, a double two and a treble three. */
+export type Bowl = { wickets: number }
 export type Delivery = (Bat | Bowl) & { turn: number; sideId: string; seatId: string | null }
 
 /** One side's batting. */
@@ -30,15 +31,12 @@ export type Match = {
   result: { winnerId: string } | 'tied' | null
 }
 
-/** Wickets down after these hits. A double on 10 can't take an eleventh. */
-export const wicketsAfter = (wickets: number, hits: number[]) => hits.reduce((n, hit) => Math.min(WICKETS, n + hit), wickets)
-
 export function matchFor(sideIds: string[], deliveries: Delivery[]): Match {
   const innings = sideIds.map((sideId) => ({ sideId, runs: 0, wickets: 0 })) as [Innings, Innings]
   for (const d of deliveries) {
     const batting = innings.find((i) => ('runs' in d ? i.sideId === d.sideId : i.sideId !== d.sideId))!
     if ('runs' in d) batting.runs += d.runs
-    else batting.wickets = wicketsAfter(batting.wickets, d.hits)
+    else batting.wickets += d.wickets
   }
   const [first, second] = innings
   const current = first.wickets < WICKETS ? 0 : 1
@@ -59,11 +57,15 @@ export function checkBat(raw: any): Bat | string {
   return { runs }
 }
 
+/** The most wickets one bowling turn can take. */
+export const mostWickets = (down: number) => Math.min(MAX_ROUND_WICKETS, WICKETS - down)
+
 /** Checks a bowling turn. Returns it cleaned up, or what is wrong with it. */
-export function checkBowl(raw: any, wickets: number): Bowl | string {
-  const hits = raw?.hits
-  if (!Array.isArray(hits) || !hits.every((h) => h === 1 || h === 2 || h === 3)) return 'Those hits are not on the board.'
-  if (hits.length > MAX_HITS) return 'You only have three darts.'
-  if (hits.length > 0 && wicketsAfter(wickets, hits.slice(0, -1)) === WICKETS) return 'They are already all out.'
-  return { hits: [...hits] }
+export function checkBowl(raw: any, down: number): Bowl | string {
+  const wickets = raw?.wickets
+  if (!Number.isInteger(wickets) || wickets < 0 || wickets > MAX_ROUND_WICKETS) {
+    return `Three darts take from 0 to ${MAX_ROUND_WICKETS} wickets.`
+  }
+  if (wickets > mostWickets(down)) return `Only ${WICKETS - down} left to take.`
+  return { wickets }
 }

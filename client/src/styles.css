@@ -241,18 +241,23 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 
 /* Kricket */
 .games button:last-child:nth-child(odd), .games-choice button:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.wickets { display: grid; grid-template-columns: repeat(10, 1fr); gap: 0.25rem; }
-.wickets li { position: relative; display: grid; place-items: center; height: 2.75rem; border-radius: 6px; background: var(--panel); border: 2px solid var(--line); font: 400 1.15rem var(--display); }
-.wickets li.next { border-color: var(--bone); background: var(--bone); color: var(--ink); }
-.wickets li.down { color: var(--dim); border-color: transparent; }
-.wickets li.down::after { content: ''; position: absolute; width: 130%; height: 3px; border-radius: 2px; background: var(--own); transform: rotate(-52deg); }
-.wickets li.fresh::after { background: var(--taken); }
-.round .hits { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
-.hits button { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; }
-.hits small { font-weight: 400; }
-.scoreboard .batted { display: flex; justify-content: space-evenly; align-items: baseline; }
-.batted .scored { color: var(--dim); }
-.batted .rest { font: 400 1.35rem var(--display); }
+.kricket { border-collapse: separate; border-spacing: 0.6rem 0; margin-inline: -0.6rem; width: calc(100% + 1.2rem); }
+.kricket thead { position: static; }
+.scoreboard.kricket thead th { padding: 0.6rem 0.4rem; border: 2px solid var(--line); border-radius: 10px; background: var(--panel); }
+.scoreboard.kricket thead th.up { border-color: var(--bone); box-shadow: none; }
+.kricket .total { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1.05; }
+.scoreboard.kricket tbody td { padding-top: 0.7rem; border: 0; background: none; vertical-align: top; }
+.kricket .whose { overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.35rem; }
+.wickets { display: grid; grid-auto-flow: column; grid-template: repeat(5, 3rem) / 1fr 1fr; gap: 0.35rem; }
+.wickets li { display: grid; border-radius: 8px; background: var(--panel); font: 400 1.5rem var(--display); }
+.wickets li > span, .scoreboard .wickets button { display: grid; place-items: center; width: 100%; min-height: 3rem; border-radius: 8px; }
+.wickets .waiting { opacity: 0.55; }
+.wickets .down { color: var(--dim); }
+.wickets .down b { position: relative; }
+.wickets .down b::after { content: ''; position: absolute; inset: calc(50% - 2px) -0.5rem auto; height: 4px; border-radius: 2px; background: var(--own); }
+.wickets .fresh { color: var(--bone); }
+.wickets b { font-weight: 400; padding-inline: 0.25rem; }
+.scoreboard .wickets button.next { background: var(--bone); color: var(--ink); }
 
 dialog { width: min(34rem, 100%); max-width: none; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--panel); color: inherit; overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / 0.65); }

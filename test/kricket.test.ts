@@ -10,10 +10,10 @@ function kricket(names = ['Ana', 'Ben'], teams = false) {
   if (teams) g = run(g, names[0]!, { type: 'set_mode', mode: 'teams' })
   return run(g, names[0]!, { type: 'start' })
 }
-/** Plays turns for whoever is up: a number is runs, a list is bowling hits. */
+/** Plays turns for whoever is up: a number is runs, a list is the wickets each dart took. */
 const play = (g: GameState, ...turns: (number | number[])[]) =>
   turns.reduce<GameState>(
-    (g, t) => run(g, g.throwerSeatId!, typeof t === 'number' ? { type: 'bat', runs: t } : { type: 'bowl', hits: t }),
+    (g, t) => run(g, g.throwerSeatId!, typeof t === 'number' ? { type: 'bat', runs: t } : { type: 'bowl', wickets: t.reduce((a, b) => a + b, 0) }),
     g,
   )
 const match = (g: GameState) => viewFor(g, null).kricket!.match
@@ -30,8 +30,8 @@ test('singles, doubles and trebles take one, two and three wickets, in order', (
 test('ten wickets swap the sides, and the new batsman throws first', () => {
   const g = play(kricket(), 60, [3, 3, 3], 40)
   assert.equal(match(g).current, 0)
-  // A treble on 10 takes only the wicket that is left.
-  const swapped = play(g, [3])
+  assert.throws(() => play(g, [3]), /Only 1 left/)
+  const swapped = play(g, [1])
   assert.deepEqual([score(swapped)[0], match(swapped).current, swapped.throwerSeatId], [[100, 10], 1, 'Ben'])
   assert.deepEqual(swapped.events.at(-1)!.kind, 'innings')
   assert.deepEqual(score(play(swapped, 26, [1])), [[100, 10], [26, 1]])
@@ -54,20 +54,20 @@ test('impossible entries, the wrong job and other people\'s turns are refused', 
     assert.throws(() => run(g, 'Ana', { type: 'bat', runs: n as number }), RuleError, String(n))
   }
   assert.throws(() => run(g, 'Ben', { type: 'bat', runs: 60 }), /not your turn/)
-  assert.throws(() => run(g, 'Ana', { type: 'bowl', hits: [1] }), /batting/)
+  assert.throws(() => run(g, 'Ana', { type: 'bowl', wickets: 1 }), /batting/)
   assert.throws(() => run(g, 'Ana', { type: 'visit', score: 60 }), /different game/)
   const bowling = play(g, 60)
   assert.throws(() => run(bowling, 'Ben', { type: 'bat', runs: 60 }), /bowling/)
-  for (const hits of [[4], [0], [1, 1, 1, 1], ['1'], 3, null]) {
-    assert.throws(() => run(bowling, 'Ben', { type: 'bowl', hits: hits as number[] }), RuleError, String(hits))
+  for (const wickets of [10, -1, 1.5, '1', [1], null]) {
+    assert.throws(() => run(bowling, 'Ben', { type: 'bowl', wickets: wickets as number }), RuleError, String(wickets))
   }
-  assert.throws(() => play(bowling, [3, 3, 3], 0, [1, 1]), /already all out/)
+  assert.throws(() => play(bowling, [3, 3, 3], 0, [1, 1]), /Only 1 left/)
 })
 
 test('any last round can be taken back, across the swap and after the end', () => {
   let g = play(kricket(), 60, [3, 3, 3], 40, [1])
   g = run(g, 'Ben', { type: 'undo_round' })
-  assert.deepEqual([score(g)[0], match(g).current, g.throwerSeatId, g.deliveryDraft], [[100, 9], 0, 'Ben', { hits: [1] }])
+  assert.deepEqual([score(g)[0], match(g).current, g.throwerSeatId, g.deliveryDraft], [[100, 9], 0, 'Ben', { wickets: 1 }])
   assert.ok(!g.events.some((e) => e.kind === 'innings'))
   g = play(g, [], 5, [1])
   assert.equal(score(g)[0]![0], 105)
@@ -93,7 +93,7 @@ test('team mates take turns through the swap, and the host plays for someone wit
   g = run(createGame('ABCDE', { id: 'Ana', name: 'Ana' }, 'kricket'), 'Ana', { type: 'add_player', name: 'Ben' })
   g = play(run(g, 'Ana', { type: 'start' }), 60)
   assert.equal(viewFor(g, 'Ana').kricket!.marking, true)
-  assert.deepEqual(score(run(g, 'Ana', { type: 'bowl', hits: [2] }))[0], [60, 2])
+  assert.deepEqual(score(run(g, 'Ana', { type: 'bowl', wickets: 2 }))[0], [60, 2])
 })
 
 test('a skipped turn keeps the match going, a rematch starts fresh, and leaving loses', () => {

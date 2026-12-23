@@ -1,7 +1,7 @@
 import {
   cardsFor, checkRound, hasWon, isOpen, ROWS, TEAM_SIZES, type Card, type Level, type Round, type RoundEntry, type Row,
 } from './killer.ts'
-import { checkBat, checkBowl, matchFor, wicketsAfter, type Bat, type Bowl, type Delivery, type Match } from './kricket.ts'
+import { checkBat, checkBowl, matchFor, type Bat, type Bowl, type Delivery, type Match } from './kricket.ts'
 import { checkVisit, leftFor, type Visit, type VisitEntry } from './x01.ts'
 
 /**
@@ -136,7 +136,7 @@ export type Action =
   | { type: 'round'; round: RoundEntry }
   | { type: 'visit'; score: number; bust?: boolean; double?: boolean }
   | { type: 'bat'; runs: number }
-  | { type: 'bowl'; hits: number[] }
+  | { type: 'bowl'; wickets: number }
   | { type: 'undo_round' }
   | { type: 'set_mode'; mode: Mode }
   | { type: 'set_team'; seatId: string; team: 0 | 1 }
@@ -431,8 +431,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       next.deliveries.push({ ...entry, turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId })
       if ('runs' in entry) log(next, 'round', { sideId: current!.id, number: entry.runs })
       else {
-        const down = wicketsAfter(wickets, entry.hits)
-        const bowled = Array.from({ length: down - wickets }, (_, i) => wickets + i + 1)
+        const bowled = Array.from({ length: entry.wickets }, (_, i) => wickets + i + 1)
         log(next, 'round', { sideId: current!.id, wickets: bowled })
       }
       if (finishIfWon(next)) return next
@@ -465,7 +464,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
         next.visitDraft = { score: last.score, bust: last.bust }
       } else {
         next.deliveries.pop()
-        next.deliveryDraft = 'runs' in last ? { runs: last.runs } : { hits: last.hits }
+        next.deliveryDraft = 'runs' in last ? { runs: last.runs } : { wickets: last.wickets }
       }
       log(next, 'undone', { sideId: last.sideId })
       return next
