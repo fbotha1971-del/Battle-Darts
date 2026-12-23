@@ -5,6 +5,7 @@ import type { GameName } from '../../shared/game.ts'
 import { Board } from './Board.tsx'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
+import { Scan } from './Scan.tsx'
 import { SendButtons } from './Share.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
 import { X01Rules } from './X01.tsx'
@@ -20,6 +21,7 @@ export function Home({ me, error, refresh, open }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rules, setRules] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const resume = me?.games[0]
 
   const create = async (game: GameName) => {
@@ -75,6 +77,7 @@ export function Home({ me, error, refresh, open }: Props) {
               <small>Bat for runs, then bowl them out</small>
             </button>
           </div>
+          <button onClick={() => setScanning(true)}>Scan to join a game</button>
           <p className="quiet">
             Signed in as {me.user.name}.{' '}
             <button className="plain" onClick={() => void api('POST', '/logout', {}).then(refresh)}>
@@ -104,6 +107,7 @@ export function Home({ me, error, refresh, open }: Props) {
       <button className="plain" onClick={() => setRules(true)}>
         How to play
       </button>
+      {scanning && <Scan found={open} onClose={() => setScanning(false)} />}
       {rules && (
         <Sheet title="How to play" onClose={() => setRules(false)}>
           <h3>Battle Darts</h3>
