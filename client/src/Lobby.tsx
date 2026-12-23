@@ -6,7 +6,7 @@ import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api
 import { SignIn } from './Home.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
 
-const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301' }
+const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket' }
 
 export function JoinForm({ snap, me, joined, goHome }: {
   snap: Snapshot
@@ -159,7 +159,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         </div>
       </div>
 
-      <div className="side-by-side" role="group" aria-label="Game">
+      <div className="side-by-side games-choice" role="group" aria-label="Game">
         {GAMES.map((name) => (
           <button
             key={name}

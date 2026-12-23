@@ -3,7 +3,7 @@ import type { Me } from '../../shared/api.ts'
 import type { Action, GameView } from '../../shared/game.ts'
 import { SureButton } from './ui.tsx'
 
-/** What the scoreboard games, Killer, 501 and 301, have in common. */
+/** What the scoreboard games, all but Battle Darts, have in common. */
 export type ScoreboardProps = {
   game: GameView
   isHost: boolean
@@ -15,7 +15,7 @@ export type ScoreboardProps = {
 
 /** Lets a slip be fixed until the next side has finished its round. */
 export function TakeBack({ game, busy, send }: ScoreboardProps) {
-  const id = (game.killer ?? game.x01)?.undoSideId
+  const id = (game.killer ?? game.x01 ?? game.kricket)?.undoSideId
   if (!id) return null
   const label = id === game.mySideId ? 'Change my last round' : `Change ${game.sides.find((s) => s.id === id)!.name}'s last round`
   return <SureButton label={label} sure="Tap again to take it back" disabled={busy} onSure={() => send({ type: 'undo_round' })} />
@@ -48,13 +48,15 @@ export function SideHead({ game, sideId, total, note }: {
 export function WinnerScreen({ how, children, ...props }: ScoreboardProps & { how: string; children: ReactNode }) {
   const { game, isHost, me, busy, send, goHome } = props
   const winner = game.sides.find((s) => s.id === game.winnerId)
+  // A game that everyone left has no winner either, but it isn't a tie.
+  const tied = game.kricket?.match.result === 'tied'
   const won = !!winner && winner.id === game.mySideId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   return (
     <>
       <div className={won ? 'status win' : 'status'}>
-        <h1>{won ? 'You win' : winner ? `${winner.name} wins` : 'Game over'}</h1>
-        {winner && <p>{how}</p>}
+        <h1>{won ? 'You win' : winner ? `${winner.name} wins` : tied ? "It's a tie" : 'Game over'}</h1>
+        {(winner || tied) && <p>{how}</p>}
       </div>
       {children}
       <TakeBack {...props} />
