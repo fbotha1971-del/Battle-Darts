@@ -1,0 +1,272 @@
+import { useState } from 'react'
+import type { Me } from '../../shared/api.ts'
+import type { Action, GameView } from '../../shared/game.ts'
+import {
+  addRound, checkRound, isOpen, MARKS_TO_OPEN, MAX_ROUND_MARKS, ROWS, scoringRows,
+  type Card, type Level, type Row, type RoundEntry,
+} from '../../shared/killer.ts'
+import { SureButton } from './ui.tsx'
+
+export const ROW_NAME: Record<Row, string> = {
+  ...(Object.fromEntries(ROWS.map((r) => [r, r])) as Record<Row, string>),
+  doubles: 'doubles',
+  trebles: 'trebles',
+  bull: 'the bull',
+}
+const ROW_SHORT: Partial<Record<Row, string>> = { doubles: 'D', trebles: 'T', bull: 'Bull' }
+
+type Props = {
+  game: GameView
+  isHost: boolean
+  me: Me | null
+  busy: boolean
+  send: (action: Action) => Promise<void>
+  goHome: () => void
+}
+
+export function KillerPlay(props: Props) {
+  const { game } = props
+  if (game.phase === 'over') return <Result {...props} />
+  if (game.killer!.marking) return <Marking key={game.turn} {...props} />
+  const who = game.seats.find((s) => s.id === game.throwerSeatId)?.name
+  return (
+    <>
+      <div className="status">
+        <h1>{who} to throw</h1>
+      </div>
+      <Scoreboard game={game} cards={game.killer!.cards} />
+      <TakeBack {...props} />
+    </>
+  )
+}
+
+/** Lets a slip be fixed until the next side has finished its round. */
+function TakeBack({ game, busy, send }: Props) {
+  const id = game.killer!.undoSideId
+  if (!id) return null
+  const label = id === game.mySideId ? 'Change my last round' : `Change ${game.sides.find((s) => s.id === id)!.name}'s last round`
+  return <SureButton label={label} sure="Tap again to take it back" disabled={busy} onSure={() => send({ type: 'undo_round' })} />
+}
+
+function Marking(props: Props) {
+  const { game, busy, send } = props
+  const { cards, draft, playing } = game.killer!
+  const card = cards.find((c) => c.sideId === game.turnSideId)!
+  const opponents = cards.filter((c) => c !== card && playing.includes(c.sideId))
+  const [started, setStarted] = useState(card.started || (draft?.started ?? false))
+  // Taps in order, so that Undo takes off the latest one.
+  const [taps, setTaps] = useState<Row[]>(() =>
+    ROWS.flatMap((row) => Array.from({ length: draft?.marks[row] ?? 0 }, () => row)),
+  )
+  const [typed, setTyped] = useState(draft?.score ? String(draft.score) : '')
+
+  const marks: RoundEntry['marks'] = {}
+  for (const row of taps) marks[row] = (marks[row] ?? 0) + 1
+  const withMarks = addRound(card, { marks, score: 0, started })
+  const scoring = scoringRows(withMarks, opponents)
+  const round: RoundEntry = { marks, score: scoring.length ? Number(typed) : 0, started }
+  const problem = checkRound(round, card, opponents)
+  const mine = game.throwerSeatId === game.mySeatId
+  const who = game.seats.find((s) => s.id === game.throwerSeatId)?.name
+  const finish = () => send({ type: 'round', round })
+
+  return (
+    <>
+      <div className="status">
+        <h1>{mine ? 'Your throw' : `${who} to throw`}</h1>
+        <p>
+          {started
+            ? `Tap ${mine ? 'your' : 'their'} column once for every mark.`
+            : `${mine ? 'You need' : `${who} needs`} a double to get in: 10 to 20, or the bull.`}
+        </p>
+      </div>
+      <Scoreboard
+        game={game}
+        cards={cards.map((c) => (c === card ? { ...withMarks, total: card.total + round.score } : c))}
+        fresh={marks}
+        onMark={started && taps.length < MAX_ROUND_MARKS ? (row) => setTaps([...taps, row]) : undefined}
+      />
+      <div className={started ? 'round entry' : 'round'}>
+        {started ? (
+          <>
+            <label className="round-score">
+              Round score
+              <input
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={3}
+                placeholder="0"
+                value={scoring.length ? typed : ''}
+                disabled={!scoring.length}
+                aria-describedby="round-hint"
+                onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
+              />
+            </label>
+            <button disabled={taps.length === 0} onClick={() => setTaps(taps.slice(0, -1))}>
+              Undo
+            </button>
+            <button className="primary" disabled={busy || typeof problem === 'string'} onClick={finish}>
+              Finish round
+            </button>
+            <p id="round-hint" className={typeof problem === 'string' ? '' : 'quiet'}>
+              {typeof problem === 'string'
+                ? problem
+                : scoring.length
+                  ? `Scoring on ${scoring.map((r) => ROW_SHORT[r] ?? r).join(', ')}.`
+                  : 'Open a number to start scoring.'}
+            </p>
+          </>
+        ) : (
+          <>
+            <button className="primary" onClick={() => setStarted(true)}>
+              Hit a double, I'm in
+            </button>
+            <button disabled={busy} onClick={finish}>
+              No double, next
+            </button>
+          </>
+        )}
+      </div>
+      <TakeBack {...props} />
+    </>
+  )
+}
+
+/** One, two or three chalk strokes, the third being the ring that opens the number. */
+function Chalk({ n, fresh }: { n: number; fresh: number }) {
+  const cls = (i: number) => (i > n - fresh ? 'fresh' : '')
+  return (
+    <svg viewBox="0 0 32 32" className="chalk" aria-hidden="true">
+      {n >= 1 && <path className={cls(1)} d="M8 25Q15 17 24.5 7" />}
+      {n >= 2 && <path className={cls(2)} d="M8.5 7.500Q17 15 24 24.5" />}
+      {n >= 3 && <path className={cls(3)} d="M17 3C8 2.5 3 9 3.2 16.5 3.5 24.5 9.5 29.3 16.5 29 24.5 28.6 29.3 22.5 28.9 15.5 28.5 8 23 3.2 15 3.3" />}
+    </svg>
+  )
+}
+
+function Scoreboard({ game, cards, fresh = {}, onMark }: {
+  game: GameView
+  cards: Card[]
+  /** Marks added this round by the side that is up. */
+  fresh?: RoundEntry['marks']
+  onMark?: (row: Row) => void
+}) {
+  const { playing } = game.killer!
+  // Numbers run down the middle, with sides split around them.
+  const split = Math.ceil(cards.length / 2)
+  const left = cards.slice(0, split)
+  const right = cards.slice(split)
+  const up = game.turnSideId
+
+  const head = (c: Card) => {
+    const side = game.sides.find((s) => s.id === c.sideId)!
+    return (
+      <th key={c.sideId} scope="col" className={`${c.sideId === up ? 'up' : ''} ${side.out ? 'out' : ''}`}>
+        <span className="side-name">{side.name}</span>
+        <span className="total">{c.total}</span>
+        <small>{side.out ? 'Left' : !c.started ? 'Needs double' : c.sideId === game.mySideId ? 'You' : '\u00a0'}</small>
+      </th>
+    )
+  }
+  const cell = (c: Card, row: Row) => {
+    const n = c.marks[row] ?? 0
+    const isUp = c.sideId === up
+    const chalk = <Chalk n={n} fresh={isUp ? (fresh[row] ?? 0) : 0} />
+    const said = `${n} of ${MARKS_TO_OPEN} marks${n >= MARKS_TO_OPEN ? ', open' : ''}`
+    return (
+      <td key={c.sideId} className={`${isUp ? 'up' : ''} ${isOpen(c, row) ? 'open' : ''}`}>
+        {isUp && onMark && n < MARKS_TO_OPEN ? (
+          <button aria-label={`Mark ${ROW_NAME[row]}, ${said}`} onClick={() => onMark(row)}>
+            {chalk}
+          </button>
+        ) : (
+          <>
+            {chalk}
+            <span className="sr">{said}</span>
+          </>
+        )}
+      </td>
+    )
+  }
+
+  return (
+    <table className="scoreboard">
+      <thead>
+        <tr>
+          {left.map(head)}
+          <td className="mid" />
+          {right.map(head)}
+        </tr>
+      </thead>
+      <tbody>
+        {ROWS.map((row) => {
+          const done = cards.filter((c) => playing.includes(c.sideId)).every((c) => isOpen(c, row))
+          return (
+            <tr key={row} className={done ? 'done' : ''}>
+              {left.map((c) => cell(c, row))}
+              <th scope="row" className="mid" aria-label={`${ROW_NAME[row]}${done ? ', finished' : ''}`}>
+                <span>{ROW_SHORT[row] ?? row}</span>
+              </th>
+              {right.map((c) => cell(c, row))}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+function Result(props: Props) {
+  const { game, isHost, me, busy, send, goHome } = props
+  const winner = game.sides.find((s) => s.id === game.winnerId)
+  const won = !!winner && winner.id === game.mySideId
+  const host = game.seats.find((s) => s.id === game.hostSeatId)
+  const total = game.killer!.cards.find((c) => c.sideId === game.winnerId)?.total
+  const pair = (winner?.seatIds.length ?? 1) > 1
+  return (
+    <>
+      <div className={won ? 'status win' : 'status'}>
+        <h1>{won ? 'You win' : winner ? `${winner.name} ${pair ? 'win' : 'wins'}` : 'Game over'}</h1>
+        {winner && <p>Finished on {total} points.</p>}
+      </div>
+      <Scoreboard game={game} cards={game.killer!.cards} />
+      <TakeBack {...props} />
+      <div className="foot">
+        {isHost && me?.user ? (
+          <button className="primary" disabled={busy} onClick={() => send({ type: 'rematch' })}>
+            Set up a rematch
+          </button>
+        ) : (
+          <p className="quiet">
+            {isHost ? 'Only a registered member can start a rematch.' : `${host?.name} can set up a rematch.`}
+          </p>
+        )}
+        <button onClick={goHome}>Go to the start page</button>
+      </div>
+    </>
+  )
+}
+
+export function KillerRules({ level }: { level?: Level }) {
+  return (
+    <div className="rules">
+      <p>Open every number on the board and finish with the highest score.</p>
+      <ul>
+        <li>The board has 20 down to 10, any double (D), any treble (T) and the bull.</li>
+        <li>Three marks open a number. A single is one mark, a double two and a treble three.</li>
+        <li>You can mark a double or treble on its number, or as one mark on the D or T row.</li>
+        <li>Once a number is open, more hits on it score what the dart is worth, until everyone else has opened it too.</li>
+        <li>After your three darts, tap your marks, type your score for the round and finish.</li>
+        <li>You win as soon as you have everything open and nobody is ahead of you.</li>
+      </ul>
+      <p>
+        <strong>Easy{level === 'easy' && ' (this game)'}:</strong> every double and treble counts on the D and T rows, even
+        below 10. No double needed to start.
+      </p>
+      <p>
+        <strong>Pro{level === 'pro' && ' (this game)'}:</strong> hit a double to get in, and that double counts. Only 10 and
+        up count, on the D and T rows too.
+      </p>
+    </div>
+  )
+}

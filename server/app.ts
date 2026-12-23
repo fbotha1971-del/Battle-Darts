@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import type { Pool } from 'pg'
-import { act, createGame, joinGame, RuleError, viewFor, type Action, type GameState } from '../shared/game.ts'
+import { act, createGame, joinGame, RuleError, upgrade, viewFor, type Action, type GameState } from '../shared/game.ts'
 import type { Snapshot } from '../shared/api.ts'
 import { ensureSession, getSession, limit, login, logout, register, type Session } from './auth.ts'
 
@@ -16,6 +16,7 @@ class NotFound extends Error {}
 
 type Member = { seat_id: string; session_id: string | null; user_id: string | null }
 type Row = { state: GameState; version: number }
+const upgraded = (row: Row): Row => ({ ...row, state: upgrade(row.state) })
 type Listener = { session: Session | null; res: Response }
 
 export function createApp(db: Pool, clientDir: string) {
@@ -46,7 +47,7 @@ export function createApp(db: Pool, clientDir: string) {
       db.query('select seat_id, session_id, user_id from battle_darts.members where game_code = $1', [code]),
     ])
     if (!games.rows[0]) throw new NotFound()
-    return { row: games.rows[0], members: members.rows }
+    return { row: upgraded(games.rows[0]), members: members.rows }
   }
 
   function seatOf(members: Member[], state: GameState, session: Session | null): string | null {
@@ -96,7 +97,7 @@ export function createApp(db: Pool, clientDir: string) {
         'select seat_id, session_id, user_id from battle_darts.members where game_code = $1',
         [code],
       )
-      const next = await fn(games.rows[0], members.rows, tx as unknown as { query: Pool['query'] })
+      const next = await fn(upgraded(games.rows[0]), members.rows, tx as unknown as { query: Pool['query'] })
       await tx.query(
         'update battle_darts.games set state = $2, version = version + 1, updated_at = now() where code = $1',
         [code, JSON.stringify(next)],
@@ -150,7 +151,7 @@ export function createApp(db: Pool, clientDir: string) {
     const seatId = randomUUID()
     for (;;) {
       const code = newCode()
-      const state = createGame(code, { id: seatId, name: session.user.name })
+      const state = createGame(code, { id: seatId, name: session.user.name }, req.body?.game)
       const { rowCount } = await db.query(
         `insert into battle_darts.games (code, state, created_by) values ($1, $2, $3)
          on conflict (code) do nothing`,

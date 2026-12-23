@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { Me } from '../../shared/api.ts'
 import { api, messageOf } from './api.ts'
+import type { GameName } from '../../shared/game.ts'
 import { Board } from './Board.tsx'
+import { KillerRules } from './Killer.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
 
 type Props = {
@@ -18,11 +20,11 @@ export function Home({ me, error, refresh, open }: Props) {
   const [code, setCode] = useState('')
   const resume = me?.games[0]
 
-  const create = async () => {
+  const create = async (game: GameName) => {
     setBusy(true)
     setProblem(null)
     try {
-      open((await api<{ code: string }>('POST', '/games')).code)
+      open((await api<{ code: string }>('POST', '/games', { game })).code)
     } catch (err) {
       setProblem(messageOf(err))
       setBusy(false)
@@ -50,9 +52,17 @@ export function Home({ me, error, refresh, open }: Props) {
 
       {me?.user ? (
         <section>
-          <button className={resume ? '' : 'primary'} disabled={busy} onClick={create}>
-            Start a game
-          </button>
+          <h2>Start a game</h2>
+          <div className="side-by-side games">
+            <button disabled={busy} onClick={() => create('battle')}>
+              <strong>Battle Darts</strong>
+              <small>Hunt their secret numbers</small>
+            </button>
+            <button disabled={busy} onClick={() => create('killer')}>
+              <strong>Killer</strong>
+              <small>Scoreboard, Easy or Pro</small>
+            </button>
+          </div>
           <p className="quiet">
             Signed in as {me.user.name}.{' '}
             <button className="plain" onClick={() => void api('POST', '/logout', {}).then(refresh)}>
@@ -98,7 +108,10 @@ export function Home({ me, error, refresh, open }: Props) {
       </button>
       {rules && (
         <Sheet title="How to play" onClose={() => setRules(false)}>
+          <h3>Battle Darts</h3>
           <Rules />
+          <h3>Killer</h3>
+          <KillerRules />
         </Sheet>
       )}
     </main>

@@ -6,6 +6,8 @@ import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api
 import { SignIn } from './Home.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
 
+export const GAME_NAME = { battle: 'Battle Darts', killer: 'Killer' }
+
 export function JoinForm({ snap, me, joined, goHome }: {
   snap: Snapshot
   me: Me | null
@@ -41,7 +43,7 @@ export function JoinForm({ snap, me, joined, goHome }: {
     <main className="narrow">
       <h1>Join the game</h1>
       <p>
-        {game.seats.map((s) => s.name).join(', ')} {game.seats.length === 1 ? 'is' : 'are'} in game {game.code}.
+        {game.seats.map((s) => s.name).join(', ')} {game.seats.length === 1 ? 'is' : 'are'} in {GAME_NAME[game.game]} game {game.code}.
       </p>
       {closed ? (
         <>
@@ -95,12 +97,12 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   const hostAway = useSteady(live.connected && !online.includes(game.hostSeatId), 20_000)
   const url = `${location.origin}/g/${game.code}`
-  const problem = startProblem(game.mode, game.seats)
+  const problem = startProblem(game)
   const full = game.seats.length >= MAX_PLAYERS
 
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Battle Darts', url })
+      if (navigator.share) await navigator.share({ title: GAME_NAME[game.game], url })
       else {
         await navigator.clipboard.writeText(url)
         setCopied(true)
@@ -117,7 +119,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         {s.name}
         {s.id === game.mySeatId && ' (you)'}
         {s.id === game.hostSeatId && <small> Host</small>}
-        {!online.includes(s.id) && <small> Offline</small>}
+        {s.phoneless ? <small> No phone</small> : !online.includes(s.id) && <small> Offline</small>}
       </span>
       {game.mode === 'teams' && (isHost || s.id === game.mySeatId) && (
         <button
@@ -156,7 +158,40 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         </div>
       </div>
 
-      <div className="side-by-side" role="group" aria-label="Game type">
+      <div className="side-by-side" role="group" aria-label="Game">
+        {(['battle', 'killer'] as const).map((name) => (
+          <button
+            key={name}
+            aria-pressed={game.game === name}
+            disabled={!isHost || busy}
+            onClick={() => send({ type: 'set_game', game: name })}
+          >
+            {GAME_NAME[name]}
+          </button>
+        ))}
+      </div>
+      {game.game === 'killer' && (
+        <div className="choice">
+          <div className="side-by-side" role="group" aria-label="Level">
+            {(['easy', 'pro'] as const).map((level) => (
+              <button
+                key={level}
+                aria-pressed={game.level === level}
+                disabled={!isHost || busy}
+                onClick={() => send({ type: 'set_level', level })}
+              >
+                {level === 'easy' ? 'Easy' : 'Pro'}
+              </button>
+            ))}
+          </div>
+          <p className="quiet">
+            {game.level === 'easy'
+              ? 'All doubles and trebles count. No double needed to start.'
+              : 'Open the game with a double. Only 10 and up count.'}
+          </p>
+        </div>
+      )}
+      <div className="side-by-side" role="group" aria-label="Players or teams">
         {(['solo', 'teams'] as const).map((mode) => (
           <button
             key={mode}
@@ -183,6 +218,10 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         ))
       )}
 
+      {isHost && game.game === 'killer' && !full && (
+        <AddPlayer busy={busy} add={(name) => send({ type: 'add_player', name })} />
+      )}
+
       <Notice onClose={clear}>{error}</Notice>
       {isHost && me && !me.user && (
         <section>
@@ -194,7 +233,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         <div className="foot">
           {problem && <p className="quiet">{problem}</p>}
           <button className="primary" disabled={busy || !!problem || !me?.user} onClick={() => send({ type: 'start' })}>
-            Deal the numbers and start
+            {game.game === 'killer' ? 'Start Killer' : 'Deal the numbers and start'}
           </button>
         </div>
       ) : (
@@ -214,9 +253,32 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
       {!live.connected && <p className="offline">Reconnecting…</p>}
       {rules && (
         <Sheet title="How to play" onClose={() => setRules(false)}>
-          <Rules />
+          <Rules game={game} />
         </Sheet>
       )}
     </main>
+  )
+}
+
+/** For Killer, where one phone can keep the scoreboard for everyone. */
+function AddPlayer({ busy, add }: { busy: boolean; add: (name: string) => Promise<void> }) {
+  const [name, setName] = useState('')
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void add(name).then(() => setName(''))
+      }}
+    >
+      <label>
+        Add a player without a phone
+        <span className="row">
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={16} autoComplete="off" />
+          <button disabled={busy || !name.trim()}>Add</button>
+        </span>
+        <small>You mark the scoreboard for them.</small>
+      </label>
+    </form>
   )
 }

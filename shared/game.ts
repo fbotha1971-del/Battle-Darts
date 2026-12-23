@@ -1,5 +1,9 @@
+import {
+  cardsFor, checkRound, hasWon, isOpen, ROWS, type Card, type Level, type Round, type RoundEntry, type Row,
+} from './killer.ts'
+
 /**
- * Battle Darts rules. Pure functions over a plain JSON state, so the server can
+ * Battle Darts rules, plus the lobby and turn order that Killer shares. Pure functions over a plain JSON state, so the server can
  * store it as one row and the tests can play whole games without a network.
  *
  * GameState holds every secret number. It must never be sent to a client:
@@ -10,13 +14,21 @@ export const NUMBERS_PER_SIDE = 3
 export const MAX_PLAYERS = 4
 export const DARTS_PER_TURN = 3
 
+export type GameName = 'battle' | 'killer'
 export type Mode = 'solo' | 'teams'
 export type Phase = 'lobby' | 'throwing' | 'confirming' | 'disputed' | 'over'
 
 /** number 0 is a miss, 25 is the bull. */
 export type Dart = { number: number; multiplier: 1 | 2 | 3 }
 
-export type Seat = { id: string; name: string; team: 0 | 1; gone: boolean }
+export type Seat = {
+  id: string
+  name: string
+  team: 0 | 1
+  gone: boolean
+  /** Added by the host by name. Someone else marks the scoreboard for them. */
+  phoneless?: boolean
+}
 
 export type Side = {
   id: string
@@ -54,6 +66,8 @@ export type EventKind =
   | 'left'
   | 'out'
   | 'won'
+  | 'round'
+  | 'undone'
 
 export type GameEvent = {
   id: number
@@ -66,10 +80,18 @@ export type GameEvent = {
   number: number | null
   /** Player name, for events about one person. */
   name: string | null
+  /** Killer: rows opened in this round. */
+  rows?: Row[]
 }
 
 export type GameState = {
   code: string
+  game: GameName
+  /** Killer only, like rounds and draft. */
+  level: Level
+  rounds: Round[]
+  /** A round that was taken back, for the thrower to correct. */
+  draft: RoundEntry | null
   mode: Mode
   phase: Phase
   hostSeatId: string
@@ -84,6 +106,11 @@ export type GameState = {
 }
 
 export type Action =
+  | { type: 'set_game'; game: GameName }
+  | { type: 'set_level'; level: Level }
+  | { type: 'add_player'; name: string }
+  | { type: 'round'; round: RoundEntry }
+  | { type: 'undo_round' }
   | { type: 'set_mode'; mode: Mode }
   | { type: 'set_team'; seatId: string; team: 0 | 1 }
   | { type: 'start' }
@@ -106,9 +133,14 @@ export type Random = () => number
 
 const EVENT_LIMIT = 200
 
-export function createGame(code: string, host: { id: string; name: string }): GameState {
+export function createGame(code: string, host: { id: string; name: string }, game: GameName = 'battle'): GameState {
+  if (game !== 'battle' && game !== 'killer') throw new RuleError('Unknown game.')
   return {
     code,
+    game,
+    level: 'easy',
+    rounds: [],
+    draft: null,
     mode: 'solo',
     phase: 'lobby',
     hostSeatId: host.id,
@@ -123,6 +155,11 @@ export function createGame(code: string, host: { id: string; name: string }): Ga
   }
 }
 
+/** Fills in what games saved before Killer existed don't have. */
+export function upgrade(saved: GameState): GameState {
+  return { ...saved, game: saved.game ?? 'battle', level: saved.level ?? 'easy', rounds: saved.rounds ?? [], draft: saved.draft ?? null }
+}
+
 export function cleanName(raw: string): string {
   const name = raw.replace(/\s+/g, ' ').trim()
   if (name.length < 1) throw new RuleError('Enter a name.')
@@ -130,7 +167,10 @@ export function cleanName(raw: string): string {
   return name
 }
 
-export function joinGame(state: GameState, seat: { id: string; name: string }): GameState {
+export function joinGame(
+  state: GameState,
+  seat: { id: string; name: string; phoneless?: boolean },
+): GameState {
   if (state.phase !== 'lobby') throw new RuleError('This game has already started.')
   if (state.seats.length >= MAX_PLAYERS) throw new RuleError('This game is full.')
   const name = cleanName(seat.name)
@@ -139,7 +179,7 @@ export function joinGame(state: GameState, seat: { id: string; name: string }): 
   }
   const next = structuredClone(state)
   const inTeamOne = next.seats.filter((s) => s.team === 0).length
-  next.seats.push({ id: seat.id, name, team: inTeamOne < 2 ? 0 : 1, gone: false })
+  next.seats.push({ id: seat.id, name, team: inTeamOne < 2 ? 0 : 1, gone: false, phoneless: seat.phoneless })
   return next
 }
 
@@ -176,7 +216,33 @@ export const left = (side: Side) => side.numbers.length - side.lost.length
 const present = (state: GameState, side: Side) =>
   side.seatIds.some((id) => !state.seats.find((s) => s.id === id)!.gone)
 
-const alive = (state: GameState, side: Side) => left(side) > 0 && present(state, side)
+const alive = (state: GameState, side: Side) =>
+  (state.game === 'killer' || left(side) > 0) && present(state, side)
+
+/** Killer: one side's card, and those of everyone it is still playing against. */
+function killerCards(state: GameState, sideId: string): [Card, Card[]] {
+  const ids = state.sides.filter((s) => s.id === sideId || alive(state, s)).map((s) => s.id)
+  const cards = cardsFor(ids, state.rounds, state.level)
+  return [cards.find((c) => c.sideId === sideId)!, cards.filter((c) => c.sideId !== sideId)]
+}
+
+/** Killer: you mark your own side's card, and the host marks for sides without a phone. */
+function canMark(state: GameState, seatId: string | null, side: Side | null): boolean {
+  if (!side || !seatId) return false
+  if (side.seatIds.includes(seatId)) return true
+  const members = state.seats.filter((s) => side.seatIds.includes(s.id) && !s.gone)
+  return seatId === state.hostSeatId && members.every((s) => s.phoneless)
+}
+
+/** Killer: the round that can still be taken back, which is only ever the latest turn. */
+function undoable(state: GameState, seatId: string | null): Round | null {
+  const last = state.rounds.at(-1)
+  if (state.game !== 'killer' || !last || !seatId) return null
+  if (last.turn !== (state.phase === 'over' ? state.turn : state.turn - 1)) return null
+  const side = state.sides.find((s) => s.id === last.sideId)!
+  if (!present(state, side)) return null
+  return seatId === state.hostSeatId || canMark(state, seatId, side) ? last : null
+}
 
 const sideOf = (state: GameState, seatId: string | null) =>
   state.sides.find((s) => seatId !== null && s.seatIds.includes(seatId)) ?? null
@@ -225,7 +291,65 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
   const host = () => need(isHost, 'Only the host can do that.')
   const thrower = () => need(mySide !== null && mySide === current, 'It is not your turn.')
 
+  const playing = (game: GameName) => need(next.game === game, 'That move belongs to a different game.')
+
   switch (action.type) {
+    case 'set_game':
+      phase('lobby')
+      host()
+      need(action.game === 'battle' || action.game === 'killer', 'Unknown game.')
+      next.game = action.game
+      return next
+
+    case 'set_level':
+      phase('lobby')
+      host()
+      need(action.level === 'easy' || action.level === 'pro', 'Unknown level.')
+      next.level = action.level
+      return next
+
+    case 'add_player': {
+      phase('lobby')
+      host()
+      playing('killer')
+      let n = 1
+      while (next.seats.some((s) => s.id === `phoneless-${n}`)) n++
+      return joinGame(next, { id: `phoneless-${n}`, name: String(action.name ?? ''), phoneless: true })
+    }
+
+    case 'round': {
+      playing('killer')
+      phase('throwing')
+      need(canMark(next, seatId, current), 'It is not your turn.')
+      const [card, opponents] = killerCards(next, current!.id)
+      const entry = checkRound(action.round, card, opponents)
+      if (typeof entry === 'string') throw new RuleError(entry)
+      next.rounds.push({ ...entry, turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId })
+      const [after] = killerCards(next, current!.id)
+      const rows = ROWS.filter((row) => isOpen(after, row) && !isOpen(card, row))
+      log(next, 'round', { sideId: current!.id, number: entry.score, rows })
+      if (!finishIfWon(next)) endTurn(next)
+      return next
+    }
+
+    case 'undo_round': {
+      phase('throwing', 'over')
+      const last = undoable(next, seatId)
+      if (!last) throw new RuleError('That round can no longer be changed.')
+      next.rounds.pop()
+      next.events = next.events.filter((e) => e.turn < last.turn || (e.kind !== 'round' && e.kind !== 'won'))
+      next.phase = 'throwing'
+      next.winnerId = null
+      next.turn = last.turn
+      next.turnSide = next.sides.findIndex((s) => s.id === last.sideId)
+      const side = next.sides[next.turnSide]!
+      side.nextMember = Math.max(0, side.seatIds.indexOf(last.seatId ?? ''))
+      pickThrower(next)
+      next.draft = { marks: last.marks, score: last.score, started: last.started }
+      log(next, 'undone', { sideId: last.sideId })
+      return next
+    }
+
     case 'set_mode':
       phase('lobby')
       host()
@@ -250,6 +374,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       return next
 
     case 'submit': {
+      playing('battle')
       phase('throwing')
       thrower()
       const darts = validateDarts(action.darts)
@@ -358,6 +483,8 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       next.throwerSeatId = null
       next.pending = null
       next.events = []
+      next.rounds = []
+      next.draft = null
       next.winnerId = null
       return next
 
@@ -367,7 +494,11 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
 }
 
 /** Why the game can't start yet, or null when it can. */
-export function startProblem(mode: Mode, seats: { team: 0 | 1 }[]): string | null {
+export function startProblem({ game, mode, seats }: Pick<GameState, 'game' | 'mode' | 'seats'>): string | null {
+  const phoneless = seats.find((s) => s.phoneless)
+  if (game === 'battle' && phoneless) {
+    return `${phoneless.name} needs a phone to see their secret numbers. Remove them and have them scan the code.`
+  }
   if (mode === 'solo') {
     return seats.length < 2 ? 'You need at least two players.' : null
   }
@@ -377,7 +508,7 @@ export function startProblem(mode: Mode, seats: { team: 0 | 1 }[]): string | nul
 }
 
 function start(state: GameState, random: Random) {
-  const problem = startProblem(state.mode, state.seats)
+  const problem = startProblem(state)
   if (problem) throw new RuleError(problem)
 
   const groups =
@@ -390,7 +521,10 @@ function start(state: GameState, random: Random) {
     id: `side-${i + 1}`,
     name: group.map((s) => s.name).join(' & '),
     seatIds: group.map((s) => s.id),
-    numbers: deck.slice(i * NUMBERS_PER_SIDE, (i + 1) * NUMBERS_PER_SIDE).sort((a, b) => a - b),
+    numbers:
+      state.game === 'battle'
+        ? deck.slice(i * NUMBERS_PER_SIDE, (i + 1) * NUMBERS_PER_SIDE).sort((a, b) => a - b)
+        : [],
     lost: [],
     closed: [],
     taken: [],
@@ -443,11 +577,17 @@ function resolve(state: GameState) {
 
 function finishIfWon(state: GameState): boolean {
   const standing = state.sides.filter((s) => alive(state, s))
-  if (standing.length > 1) return false
+  let winner = standing[0] ?? null
+  if (standing.length > 1) {
+    const finished = state.game === 'killer' && standing.find((s) => hasWon(...killerCards(state, s.id)))
+    if (!finished) return false
+    winner = finished
+  }
   state.phase = 'over'
   state.pending = null
   state.throwerSeatId = null
-  state.winnerId = standing[0]?.id ?? null
+  state.draft = null
+  state.winnerId = winner?.id ?? null
   log(state, 'won', { sideId: state.winnerId })
   return true
 }
@@ -458,6 +598,7 @@ function endTurn(state: GameState) {
   const threw = side.seatIds.indexOf(state.throwerSeatId ?? '')
   side.nextMember = ((threw < 0 ? side.nextMember : threw) + 1) % side.seatIds.length
   state.pending = null
+  state.draft = null
   state.phase = 'throwing'
   do {
     state.turnSide = (state.turnSide + 1) % state.sides.length
@@ -489,7 +630,7 @@ function remove(state: GameState, target: Seat) {
 
   target.gone = true
   if (target.id === state.hostSeatId) {
-    const heir = state.seats.find((s) => !s.gone)
+    const heir = state.seats.find((s) => !s.gone && !s.phoneless)
     if (heir) state.hostSeatId = heir.id
   }
   if (state.phase === 'over') return
@@ -542,8 +683,23 @@ export type PendingView = {
   voidProposed: boolean
 }
 
+export type KillerView = {
+  /** In the same order as sides. */
+  cards: Card[]
+  /** Sides that have left no longer hold a number open for scoring. */
+  playing: string[]
+  /** Whether this viewer enters the current round. */
+  marking: boolean
+  /** The side whose last round this viewer may take back. */
+  undoSideId: string | null
+  draft: RoundEntry | null
+}
+
 export type GameView = {
   code: string
+  game: GameName
+  level: Level
+  killer: KillerView | null
   mode: Mode
   phase: Phase
   hostSeatId: string
@@ -588,8 +744,22 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     }
   }
 
+  const killer: KillerView | null =
+    state.game === 'killer' && state.sides.length > 0
+      ? {
+          cards: cardsFor(state.sides.map((s) => s.id), state.rounds, state.level),
+          playing: state.sides.filter((s) => alive(state, s)).map((s) => s.id),
+          marking: state.phase === 'throwing' && canMark(state, me?.id ?? null, turnSide),
+          undoSideId: undoable(state, me && !me.gone ? me.id : null)?.sideId ?? null,
+          draft: state.draft,
+        }
+      : null
+
   return {
     code: state.code,
+    game: state.game,
+    level: state.level,
+    killer,
     mode: state.mode,
     phase: state.phase,
     hostSeatId: state.hostSeatId,
@@ -611,7 +781,7 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     pending,
     events: state.events.map((e) => {
       const party = mine !== null && (e.sideId === mine.id || e.targetId === mine.id)
-      return over || party ? e : { ...e, number: null }
+      return over || party || killer ? e : { ...e, number: null }
     }),
     winnerId: state.winnerId,
   }

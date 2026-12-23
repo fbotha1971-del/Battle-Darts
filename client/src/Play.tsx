@@ -3,6 +3,7 @@ import type { Me, Snapshot } from '../../shared/api.ts'
 import { closedBy, DARTS_PER_TURN, NUMBERS_PER_SIDE, type Action, type GameEvent, type GameView } from '../../shared/game.ts'
 import { useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { Board, dartLabel, dartWords, type PlacedDart } from './Board.tsx'
+import { KillerPlay, ROW_NAME } from './Killer.tsx'
 import { Key, Notice, Rules, Sheet, SureButton } from './ui.tsx'
 
 const list = (items: (string | number)[]) =>
@@ -43,6 +44,15 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'won':
       if (!e.sideId) return 'Nobody is left standing.'
       return `${actor} won.`
+    case 'undone':
+      return `${actor}: last round taken back to change it.`
+    case 'round': {
+      const did = [
+        e.rows?.length ? `opened ${list(e.rows.map((r) => ROW_NAME[r]))}` : '',
+        e.number ? `scored ${e.number}` : '',
+      ].filter(Boolean)
+      return did.length ? `${actor} ${did.join(' and ')}.` : `${actor} didn't open or score anything.`
+    }
   }
 }
 
@@ -53,11 +63,13 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
   const [menu, setMenu] = useState(false)
   const [hidden, setHidden] = useState(false)
 
+  const killer = game.killer
   const isHost = game.hostSeatId === game.mySeatId
   const myTurn = game.turnSideId !== null && game.turnSideId === game.mySideId
   const toConfirm = game.pending?.hits.some((h) => h.ownerId === game.mySideId && !h.confirmed) ?? false
   const needsMe =
-    (game.phase === 'throwing' && game.throwerSeatId === game.mySeatId) || (game.phase === 'confirming' && toConfirm)
+    (game.phase === 'throwing' && game.throwerSeatId === game.mySeatId) ||
+    killer?.marking || (game.phase === 'confirming' && toConfirm)
   useEffect(() => {
     if (needsMe) navigator.vibrate?.(120)
   }, [needsMe])
@@ -72,7 +84,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
     game.phase === 'confirming' ? game.pending!.waitingFor : game.phase === 'over' ? [] : [game.turnSideId!]
   const waitingFor = game.sides.filter((s) => waitingIds.includes(s.id))
   const waitingAway = useSteady(
-    live.connected && waitingFor.some((s) => !s.seatIds.some((id) => online.includes(id))),
+    live.connected && !killer?.marking && waitingFor.some((s) => !s.seatIds.some((id) => online.includes(id))),
     15_000,
   )
   const hostAway = useSteady(live.connected && !online.includes(game.hostSeatId), 20_000)
@@ -90,35 +102,41 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
       <header className="bar">
         <span className="game-code">{game.code}</span>
         <span>
-          <button className="plain" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
-            {hidden ? 'Show my numbers' : 'Hide my numbers'}
-          </button>
+          {!killer && (
+            <button className="plain" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
+              {hidden ? 'Show my numbers' : 'Hide my numbers'}
+            </button>
+          )}
           <button className="plain" onClick={() => setMenu(true)}>
             Menu
           </button>
         </span>
       </header>
 
-      <ol className="sides">
-        {game.sides.map((s) => {
-          const away = !s.seatIds.some((id) => online.includes(id))
-          return (
-            <li key={s.id} className={`${s.id === game.turnSideId ? 'up' : ''} ${s.out ? 'out' : ''}`}>
-              <span className="side-name">{s.name}</span>
-              <span className="pips" role="img" aria-label={`${s.left} numbers left`}>
-                {Array.from({ length: NUMBERS_PER_SIDE }, (_, i) => (
-                  <i key={i} className={i < s.left ? 'on' : ''} />
-                ))}
-              </span>
-              <small>{s.out ? 'Out' : s.id === game.mySideId ? 'You' : away ? 'Offline' : `${s.left} left`}</small>
-            </li>
-          )
-        })}
-      </ol>
+      {!killer && (
+        <ol className="sides">
+          {game.sides.map((s) => {
+            const away = !s.seatIds.some((id) => online.includes(id))
+            return (
+              <li key={s.id} className={`${s.id === game.turnSideId ? 'up' : ''} ${s.out ? 'out' : ''}`}>
+                <span className="side-name">{s.name}</span>
+                <span className="pips" role="img" aria-label={`${s.left} numbers left`}>
+                  {Array.from({ length: NUMBERS_PER_SIDE }, (_, i) => (
+                    <i key={i} className={i < s.left ? 'on' : ''} />
+                  ))}
+                </span>
+                <small>{s.out ? 'Out' : s.id === game.mySideId ? 'You' : away ? 'Offline' : `${s.left} left`}</small>
+              </li>
+            )
+          })}
+        </ol>
+      )}
 
       <Notice onClose={clear}>{error}</Notice>
 
-      {game.phase === 'over' ? (
+      {killer ? (
+        <KillerPlay game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
+      ) : game.phase === 'over' ? (
         <GameOver game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : throwing ? (
         <Entry key={`${game.turn}-${game.phase}`} game={game} hidden={hidden} busy={busy} send={send} />
@@ -166,7 +184,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
                   {s.name}
                   {s.id === game.mySeatId && ' (you)'}
                   {s.id === game.hostSeatId && <small> Host</small>}
-                  <small>{s.gone ? ' Left' : online.includes(s.id) ? '' : ' Offline'}</small>
+                  <small>{s.gone ? ' Left' : s.phoneless ? ' No phone' : online.includes(s.id) ? '' : ' Offline'}</small>
                 </span>
                 {!s.gone && isHost && s.id !== game.mySeatId && game.phase !== 'over' && (
                   <SureButton
@@ -193,7 +211,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
             )}
           </div>
           <h3>How to play</h3>
-          <Rules />
+          <Rules game={game} />
         </Sheet>
       )}
     </main>
