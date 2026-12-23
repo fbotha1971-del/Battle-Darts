@@ -386,7 +386,7 @@ function Entry({ game, hidden, busy, send }: { game: GameView; hidden: boolean; 
 
       {own.length > 0 && !hidden && (
         <p className="warning" role="alert">
-          This closes your own {list(own)}. You'll lose {own.length > 1 ? 'them' : 'it'}.
+          This closes your own {list(own)}. You'll lose {own.length > 1 ? 'them' : 'it'}, and your opponents will see.
         </p>
       )}
 

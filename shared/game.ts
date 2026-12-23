@@ -245,6 +245,12 @@ export function validateDarts(darts: unknown): Dart[] {
 
 export const left = (side: Side) => side.numbers.length - side.lost.length
 
+/** Numbers opponents of `side` closed on themselves. Everyone is told about those. */
+const ownGoals = (state: GameState, side: Side): number[] => {
+  const taken = state.sides.flatMap((s) => s.taken)
+  return state.sides.filter((s) => s !== side).flatMap((s) => s.lost.filter((n) => !taken.includes(n)))
+}
+
 const present = (state: GameState, side: Side) =>
   side.seatIds.some((id) => !state.seats.find((s) => s.id === id)!.gone)
 
@@ -636,7 +642,7 @@ function resolve(state: GameState) {
       changed = true
       log(state, 'own', { sideId: thrower.id, targetId: thrower.id, number })
       if (left(thrower) === 0) log(state, 'out', { targetId: thrower.id })
-    } else if (!thrower.taken.includes(number) && !thrower.closed.includes(number)) {
+    } else if (![...thrower.taken, ...thrower.closed, ...ownGoals(state, thrower)].includes(number)) {
       thrower.closed.push(number)
       changed = true
       log(state, 'closed', { sideId: thrower.id, number })
@@ -818,7 +824,7 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
   const marks: Record<number, Mark> = {}
   if (mine) {
     for (const n of mine.closed) marks[n] = 'closed'
-    for (const n of mine.taken) marks[n] = 'taken'
+    for (const n of [...mine.taken, ...ownGoals(state, mine)]) marks[n] = 'taken'
     for (const n of mine.numbers) marks[n] = mine.lost.includes(n) ? 'lost' : 'own'
   }
 
@@ -887,7 +893,8 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     pending,
     events: state.events.map((e) => {
       const party = mine !== null && (e.sideId === mine.id || e.targetId === mine.id)
-      return over || party || isScoreboard(state.game) ? e : { ...e, number: null }
+      const ownGoal = mine !== null && e.kind === 'own'
+      return over || party || ownGoal || isScoreboard(state.game) ? e : { ...e, number: null }
     }),
     winnerId: state.winnerId,
   }

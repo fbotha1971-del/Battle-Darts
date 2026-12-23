@@ -93,6 +93,40 @@ test('closing your own number costs that number and nothing more', () => {
   assert.equal(g.phase, 'throwing')
 })
 
+test('a number you close on yourself turns gold for every opponent, and only that one', () => {
+  let g = solo(3)
+  const [a, b, c] = [seat(g, 0), seat(g, 1), seat(g, 2)]
+  g = throws(g, D(1), MISS, MISS)
+  for (const viewer of [b, c]) {
+    const view = viewFor(g, viewer)
+    assert.equal(view.marks[1], 'taken')
+    assert.equal(view.marks[2], undefined)
+    assert.equal(view.events.find((e) => e.kind === 'own')!.number, 1)
+  }
+  assert.equal(viewFor(g, a).marks[1], 'lost')
+  assert.deepEqual(viewFor(g, null).marks, {})
+
+  // Hitting it again changes nothing.
+  g = throws(g, D(1), MISS, MISS)
+  assert.equal(viewFor(g, b).marks[1], 'taken')
+  assert.equal(g.events.at(-1)!.kind, 'nothing')
+
+  // A number knocked out by an opponent stays between the two of them.
+  g = run(throws(g, D(4), MISS, MISS), b, { type: 'confirm' })
+  assert.equal(viewFor(g, c).marks[4], 'taken')
+  assert.equal(viewFor(g, a).marks[4], undefined)
+})
+
+test('in teams, both opponents see gold and both partners see it lost', () => {
+  let g = run(lobby('Ana', 'Ben', 'Cas', 'Dee'), 'Ana', { type: 'set_mode', mode: 'teams' })
+  g = run(g, 'Ana', { type: 'start' })
+  const [x, y] = g.sides
+  const n = x!.numbers[0]!
+  g = throws(g, D(n), MISS, MISS)
+  for (const id of x!.seatIds) assert.equal(viewFor(g, id).marks[n], 'lost')
+  for (const id of y!.seatIds) assert.equal(viewFor(g, id).marks[n], 'taken')
+})
+
 test('losing your last number to yourself puts you out', () => {
   let g = solo(3)
   g = throws(g, D(1), D(2), D(3))
@@ -244,7 +278,9 @@ test('no view ever leaks a number the player should not know', () => {
         const view = viewFor(g, viewer)
         const mine = g.sides.find((s) => viewer && s.seatIds.includes(viewer))
         const throwing = mine && mine === g.sides[g.turnSide]
-        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed] : [])
+        // Numbers their owners closed themselves are announced to all players.
+        const announced = g.events.filter((e) => e.kind === 'own').map((e) => e.number!)
+        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : [])
         for (const n of Object.keys(view.marks)) assert.ok(known.has(Number(n)))
         for (const s of view.sides) assert.equal(s.reveal, null)
         for (const e of view.events) assert.ok(e.number === null || known.has(e.number))

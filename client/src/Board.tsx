@@ -31,7 +31,7 @@ export const MARK_LABEL: Record<Mark, string> = {
   own: 'yours',
   lost: 'yours, knocked out',
   closed: 'closed, nobody had it',
-  taken: 'knocked out by you',
+  taken: "an opponent's, knocked out",
 }
 
 export function MarkIcon({ mark }: { mark: Mark }) {
