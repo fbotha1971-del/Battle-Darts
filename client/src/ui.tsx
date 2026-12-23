@@ -19,6 +19,18 @@ export function Notice({ children, onClose }: { children: ReactNode; onClose?: (
   )
 }
 
+export function NoGame({ code, goHome }: { code: string; goHome: () => void }) {
+  return (
+    <main className="narrow">
+      <h1>No game here</h1>
+      <p>There is no game with the code {code}. Check the code with whoever set it up.</p>
+      <button className="primary" onClick={goHome}>
+        Go to the start page
+      </button>
+    </main>
+  )
+}
+
 /** Asks for a second tap before doing something that can't be taken back. */
 export function SureButton({ label, sure, onSure, disabled }: {
   label: string

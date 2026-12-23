@@ -8,6 +8,7 @@ import { KricketPlay } from './Kricket.tsx'
 import { useUnsaved } from './update.ts'
 import { X01Play } from './X01.tsx'
 import { Key, Notice, Rules, Sheet, SureButton } from './ui.tsx'
+import { InviteToWatch } from './Watch.tsx'
 
 const list = (items: (string | number)[]) =>
   items.length < 2 ? String(items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
@@ -73,6 +74,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
   const { game, online } = snap
   const { send, busy, error, clear } = useAct(game.code, snap.version)
   const [menu, setMenu] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [hidden, setHidden] = useState(false)
 
   const scoreboard = game.killer ?? game.x01 ?? game.kricket
@@ -117,9 +119,12 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
         <span>
           {!scoreboard && (
             <button className="plain" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
-              {hidden ? 'Show my numbers' : 'Hide my numbers'}
+              {hidden ? 'Show numbers' : 'Hide numbers'}
             </button>
           )}
+          <button className="plain" aria-label="Invite people to watch" onClick={() => setInviting(true)}>
+            Share
+          </button>
           <button className="plain" onClick={() => setMenu(true)}>
             Menu
           </button>
@@ -177,20 +182,11 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
         </div>
       )}
 
-      <section className="log" aria-live="polite">
-        <h2>What happened</h2>
-        <ul>
-          {game.events
-            .slice(-5)
-            .reverse()
-            .map((e) => (
-              <li key={e.id}>{eventText(game, e)}</li>
-            ))}
-        </ul>
-      </section>
+      <Log game={game} />
 
       {!live.connected && <p className="offline">Reconnecting…</p>}
 
+      {inviting && <InviteToWatch game={game} onClose={() => setInviting(false)} />}
       {menu && (
         <Sheet title={`Game ${game.code}`} onClose={() => setMenu(false)}>
           <ul className="players">
@@ -235,6 +231,22 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
         </Sheet>
       )}
     </main>
+  )
+}
+
+export function Log({ game }: { game: GameView }) {
+  return (
+    <section className="log" aria-live="polite">
+      <h2>What happened</h2>
+      <ul>
+        {game.events
+          .slice(-5)
+          .reverse()
+          .map((e) => (
+            <li key={e.id}>{eventText(game, e)}</li>
+          ))}
+      </ul>
+    </section>
   )
 }
 

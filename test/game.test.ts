@@ -327,9 +327,17 @@ test('no view ever leaks a number the player should not know', () => {
         const throwing = mine && mine === g.sides[g.turnSide]
         // Numbers their owners closed themselves are announced to all players.
         const announced = g.events.filter((e) => e.kind === 'own').map((e) => e.number!)
-        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : [])
+        // A spectator only gets what both sides of a two-sided game know anyway.
+        const shared = g.sides.length === 2 ? g.sides.flatMap((s) => s.taken) : []
+        const known = new Set(
+          mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : [...shared, ...announced],
+        )
         for (const n of Object.keys(view.marks)) assert.ok(known.has(Number(n)))
-        for (const s of view.sides) assert.equal(s.reveal, null)
+        for (const s of view.sides) {
+          assert.equal(s.reveal, null)
+          assert.equal(s.card === null, viewer !== null)
+          for (const n of s.card?.lost ?? []) assert.ok(known.has(n))
+        }
         for (const e of view.events) assert.ok(e.number === null || known.has(e.number))
         if (!throwing) {
           assert.equal(view.pending?.darts ?? null, null)
@@ -340,4 +348,22 @@ test('no view ever leaks a number the player should not know', () => {
     assert.equal(g.phase, 'over', `seed ${seed} finished`)
     assert.equal(g.sides.filter((s) => left(s) > 0).length, 1)
   }
+})
+
+test('a spectator sees hits and misses, but only numbers that every player knows', () => {
+  let g = solo()
+  g = throws(g, T(4), T(20), T(1)) // Knocks out Ben's 4, closes an empty 20 and loses Ana's own 1.
+  g = run(g, seat(g, 1), { type: 'confirm' })
+  const view = viewFor(g, null)
+  assert.deepEqual(view.marks, {})
+  assert.deepEqual(view.sides.map((s) => s.card), [
+    { hits: 1, misses: 1, lost: [1] },
+    { hits: 0, misses: 0, lost: [4] },
+  ])
+  assert.deepEqual(view.events.filter((e) => e.number).map((e) => [e.kind, e.number]), [['knockout', 4], ['own', 1]])
+
+  let three = solo(3)
+  three = throws(three, T(4), MISS, MISS)
+  three = run(three, seat(three, 1), { type: 'confirm' })
+  assert.deepEqual(viewFor(three, null).sides[1]!.card, { hits: 0, misses: 0, lost: [] }, 'the third player is not told')
 })

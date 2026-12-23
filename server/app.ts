@@ -113,6 +113,8 @@ export function createApp(db: Pool, clientDir: string) {
   }
 
   const codeOf = (req: Request) => String(req.params.code).toUpperCase()
+  /** On the spectator link even a player is a stranger, so their own numbers stay off that screen. */
+  const viewer = async (req: Request) => (req.query.watch === undefined ? getSession(db, req) : null)
 
   app.get('/healthz', async (_req, res) => {
     await db.query('select 1 from battle_darts.games limit 1')
@@ -168,13 +170,13 @@ export function createApp(db: Pool, clientDir: string) {
 
   app.get('/api/games/:code', async (req, res) => {
     const code = codeOf(req)
-    const [session, { row, members }] = await Promise.all([getSession(db, req), load(code)])
+    const [session, { row, members }] = await Promise.all([viewer(req), load(code)])
     res.json(snapshot(code, row, members, session))
   })
 
   app.get('/api/games/:code/stream', async (req, res) => {
     const code = codeOf(req)
-    const [session, { row, members }] = await Promise.all([getSession(db, req), load(code)])
+    const [session, { row, members }] = await Promise.all([viewer(req), load(code)])
     if (req.destroyed) return
     res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
     res.flushHeaders()
@@ -182,13 +184,14 @@ export function createApp(db: Pool, clientDir: string) {
     if (!listeners.has(code)) listeners.set(code, new Set())
     listeners.get(code)!.add(me)
     send(res, snapshot(code, row, members, session))
-    void broadcastSoon(code)
+    // Only players show as online, so nobody needs to hear about a spectator.
+    if (session) void broadcastSoon(code)
     const heartbeat = setInterval(() => res.write(': still here\n\n'), 20_000)
     res.on('close', () => {
       clearInterval(heartbeat)
       listeners.get(code)?.delete(me)
       if (listeners.get(code)?.size === 0) listeners.delete(code)
-      void broadcastSoon(code)
+      if (session) void broadcastSoon(code)
     })
   })
 

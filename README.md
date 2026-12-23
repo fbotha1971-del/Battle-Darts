@@ -16,6 +16,8 @@ In Kricket one side bats for runs while the other bowls 1 to 10 in order, then t
   pure functions. `viewFor` decides what
   each player may see. The full state contains everyone's secret numbers and
   must never leave the server.
+- `/w/CODE` is the spectator page. It asks the server for `viewFor` without a seat, even when a player
+  opens it, so it only ever gets what every side has been told.
 - `shared/killer.ts` holds the Killer rules. Only the rounds are stored; marks and
   totals are worked out from them.
 - `shared/x01.ts` holds the 501 and 301 rules, in the same way.

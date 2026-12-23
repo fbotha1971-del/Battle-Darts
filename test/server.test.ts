@@ -51,9 +51,9 @@ function browser() {
       call('POST', `/api/games/${code}/act`, { version: version ?? (await see(code)).version, action }),
     cookie: () => cookie,
     /** Opens the live stream and returns a function that closes it. */
-    watch: async (code: string) => {
+    watch: async (code: string, query = '') => {
       const stopper = new AbortController()
-      const res = await fetch(`${base}/api/games/${code}/stream`, { headers: { cookie }, signal: stopper.signal })
+      const res = await fetch(`${base}/api/games/${code}/stream${query}`, { headers: { cookie }, signal: stopper.signal })
       const reader = res.body!.getReader()
       const first = new TextDecoder().decode((await reader.read()).value)
       return { first, close: () => stopper.abort() }
@@ -188,4 +188,24 @@ test('Kricket over HTTP: bat, then bowl', { skip }, async () => {
   assert.equal((await ana.act(code, { type: 'bowl', wickets: 4 })).status, 200)
   const { innings } = (await ana.see(code)).game.kricket!.match
   assert.deepEqual([innings[0].runs, innings[0].wickets], [60, 4])
+})
+
+test('the spectator link hides even your own numbers and never shows you as online', { skip }, async () => {
+  const ana = await member('Ana')
+  const ben = browser()
+  const { code } = (await ana.call('POST', '/api/games')).body
+  await ben.call('POST', `/api/games/${code}/join`, { name: 'Ben' })
+  await ana.act(code, { type: 'start' })
+
+  const seen = (await ana.call('GET', `/api/games/${code}?watch`)).body as Snapshot
+  const stream = await ana.watch(code, '?watch')
+  for (const { game, online } of [seen, JSON.parse(stream.first.slice('data: '.length)) as Snapshot]) {
+    assert.equal(game.mySeatId, null)
+    assert.deepEqual(game.marks, {})
+    assert.ok(game.sides.every((s) => s.reveal === null && s.card?.lost.length === 0))
+    assert.deepEqual(online, [])
+  }
+  assert.deepEqual((await ben.see(code)).online, [])
+  stream.close()
+  assert.equal((await browser().act(code, { type: 'host_skip' })).status, 400)
 })

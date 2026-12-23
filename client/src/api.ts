@@ -36,8 +36,9 @@ export type Live = {
   reopen: () => void
 }
 
-/** Follows one game live, and gets back in after the phone sleeps or drops signal. */
-export function useGame(code: string): Live {
+/** Follows one game live, as a player or a spectator, and gets back in after the phone sleeps or drops signal. */
+export function useGame(code: string, watch = false): Live {
+  const query = watch ? '?watch' : ''
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [missing, setMissing] = useState(false)
   const [connected, setConnected] = useState(false)
@@ -53,7 +54,7 @@ export function useGame(code: string): Live {
     const open = async () => {
       // A stream can't report "no such game", so ask for the game first.
       try {
-        const first = await api<Snapshot>('GET', `/games/${code}`)
+        const first = await api<Snapshot>('GET', `/games/${code}${query}`)
         if (stopped) return
         setSnap((old) => (old && old.version > first.version ? old : first))
       } catch (err) {
@@ -63,7 +64,7 @@ export function useGame(code: string): Live {
         retry = setTimeout(open, 2000)
         return
       }
-      source = new EventSource(`/api/games/${code}/stream`)
+      source = new EventSource(`/api/games/${code}/stream${query}`)
       source.onopen = () => {
         setConnected(true)
         // The server drops every phone when a new version goes live.
@@ -88,7 +89,7 @@ export function useGame(code: string): Live {
       clearTimeout(retry)
       source?.close()
     }
-  }, [code, attempt])
+  }, [code, query, attempt])
 
   useEffect(() => {
     // Phones freeze pages in the background without closing the stream.

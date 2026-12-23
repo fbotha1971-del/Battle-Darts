@@ -4,11 +4,17 @@ import { api, messageOf, useGame } from './api.ts'
 import { Home } from './Home.tsx'
 import { JoinForm, Lobby } from './Lobby.tsx'
 import { Play } from './Play.tsx'
+import { NoGame } from './ui.tsx'
+import { Watch } from './Watch.tsx'
 
-const codeFromUrl = () => location.pathname.match(/^\/g\/([a-z]{5})\/?$/i)?.[1]?.toUpperCase() ?? null
+/** /g/CODE plays a game, /w/CODE only watches it. */
+function placeFromUrl() {
+  const [, kind, code] = location.pathname.match(/^\/([gw])\/([a-z]{5})\/?$/i) ?? []
+  return code ? { code: code.toUpperCase(), watch: kind!.toLowerCase() === 'w' } : null
+}
 
 export function App() {
-  const [code, setCode] = useState(codeFromUrl)
+  const [place, setPlace] = useState(placeFromUrl)
   const [me, setMe] = useState<Me | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -21,45 +27,40 @@ export function App() {
     }
   }, [])
 
-  useEffect(() => void refresh(), [refresh, code])
+  useEffect(() => void refresh(), [refresh, place])
   useEffect(() => {
-    const onPop = () => setCode(codeFromUrl())
+    const onPop = () => setPlace(placeFromUrl())
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
 
-  const go = (next: string | null) => {
-    history.pushState(null, '', next ? `/g/${next}` : '/')
-    setCode(next)
+  const go = (next: string | null, kind: 'g' | 'w' = 'g') => {
+    history.pushState(null, '', next ? `/${kind}/${next}` : '/')
+    setPlace(placeFromUrl())
     scrollTo(0, 0)
   }
 
-  if (code) return <Game key={code} code={code} me={me} refresh={refresh} goHome={() => go(null)} />
-  return <Home me={me} error={error} refresh={refresh} open={go} />
+  if (place?.watch) return <Watch key={place.code} code={place.code} goHome={() => go(null)} />
+  if (place) {
+    const { code } = place
+    return <Game key={code} code={code} me={me} refresh={refresh} watch={() => go(code, 'w')} goHome={() => go(null)} />
+  }
+  return <Home me={me} error={error} refresh={refresh} open={(code) => go(code)} />
 }
 
-function Game({ code, me, refresh, goHome }: {
+function Game({ code, me, refresh, watch, goHome }: {
   code: string
   me: Me | null
   refresh: () => Promise<void>
+  watch: () => void
   goHome: () => void
 }) {
   const live = useGame(code)
-  if (live.missing) {
-    return (
-      <main className="narrow">
-        <h1>No game here</h1>
-        <p>There is no game with the code {code}. Check the code with whoever set it up.</p>
-        <button className="primary" onClick={goHome}>
-          Go to the start page
-        </button>
-      </main>
-    )
-  }
+  if (live.missing) return <NoGame code={code} goHome={goHome} />
   if (!live.snap) return <main className="narrow quiet">Opening game {code}…</main>
 
   const { game } = live.snap
-  if (!game.mySeatId) return <JoinForm snap={live.snap} me={me} joined={live.reopen} goHome={goHome} />
+  if (!game.mySeatId) return <JoinForm snap={live.snap} me={me} joined={live.reopen} watch={watch} goHome={goHome} />
   if (game.phase === 'lobby') return <Lobby live={live} snap={live.snap} me={me} refresh={refresh} goHome={goHome} />
   return <Play live={live} snap={live.snap} me={me} goHome={goHome} />
 }
