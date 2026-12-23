@@ -71,9 +71,10 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
   const scoreboard = game.killer ?? game.x01
   const isHost = game.hostSeatId === game.mySeatId
   const myTurn = game.turnSideId !== null && game.turnSideId === game.mySideId
+  const phoneless = game.seats.find((s) => s.id === game.throwerSeatId)?.phoneless
   const toConfirm = game.pending?.hits.some((h) => h.ownerId === game.mySideId && !h.confirmed) ?? false
   const needsMe =
-    (game.phase === 'throwing' && game.throwerSeatId === game.mySeatId) ||
+    (game.phase === 'throwing' && (game.throwerSeatId === game.mySeatId || (myTurn && phoneless))) ||
     scoreboard?.marking || (game.phase === 'confirming' && toConfirm)
   useEffect(() => {
     if (needsMe) navigator.vibrate?.(120)

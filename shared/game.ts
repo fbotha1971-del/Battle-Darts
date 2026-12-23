@@ -33,7 +33,7 @@ export type Seat = {
   name: string
   team: 0 | 1
   gone: boolean
-  /** Added by the host by name. Someone else marks the scoreboard for them. */
+  /** Typed in by name. A partner, or the host of a scoreboard game, enters their darts. */
   phoneless?: boolean
 }
 
@@ -199,7 +199,7 @@ export function cleanName(raw: string): string {
 
 export function joinGame(
   state: GameState,
-  seat: { id: string; name: string; phoneless?: boolean },
+  seat: { id: string; name: string; phoneless?: boolean; team?: 0 | 1 },
 ): GameState {
   if (state.phase !== 'lobby') throw new RuleError('This game has already started.')
   if (state.seats.length >= maxPlayers(state.game)) throw new RuleError('This game is full.')
@@ -209,9 +209,9 @@ export function joinGame(
   }
   const next = structuredClone(state)
   const inTeamOne = next.seats.filter((s) => s.team === 0).length
-  // Scoreboard teams can be any size, so fill them evenly.
-  const teamOneSize = isScoreboard(next.game) ? (next.seats.length + 1) / 2 : 2
-  next.seats.push({ id: seat.id, name, team: inTeamOne < teamOneSize ? 0 : 1, gone: false, phoneless: seat.phoneless })
+  // Fill the teams evenly, so the first two phones to join lead one team each.
+  const team = seat.team ?? (inTeamOne < (next.seats.length + 1) / 2 ? 0 : 1)
+  next.seats.push({ id: seat.id, name, team, gone: false, phoneless: seat.phoneless })
   return next
 }
 
@@ -251,8 +251,14 @@ const ownGoals = (state: GameState, side: Side): number[] => {
   return state.sides.filter((s) => s !== side).flatMap((s) => s.lost.filter((n) => !taken.includes(n)))
 }
 
+/** In the Battle Darts lobby, a phone can take back the partner it typed in. */
+export const typedPartner = (state: Pick<GameState, 'game' | 'phase' | 'mode'>, seat: Seat, target?: Seat) =>
+  state.game === 'battle' && state.phase === 'lobby' && state.mode === 'teams' &&
+  target?.phoneless === true && target.team === seat.team
+
+/** Someone on this side is still playing. In Battle Darts that takes a phone, to see the numbers. */
 const present = (state: GameState, side: Side) =>
-  side.seatIds.some((id) => !state.seats.find((s) => s.id === id)!.gone)
+  state.seats.some((s) => side.seatIds.includes(s.id) && !s.gone && (isScoreboard(state.game) || !s.phoneless))
 
 const alive = (state: GameState, side: Side) =>
   (isScoreboard(state.game) || left(side) > 0) && present(state, side)
@@ -351,11 +357,17 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
 
     case 'add_player': {
       phase('lobby')
-      host()
-      playing(isScoreboard(next.game))
+      let team: 0 | 1 | undefined
+      if (isScoreboard(next.game)) host()
+      else {
+        // Partners share one board, so each phone types in its own partner.
+        need(next.mode === 'teams', 'Everyone needs a phone unless you play in teams.')
+        team = seat.team
+        need(next.seats.filter((s) => s.team === team).length < 2, 'Your team already has two players.')
+      }
       let n = 1
       while (next.seats.some((s) => s.id === `phoneless-${n}`)) n++
-      return joinGame(next, { id: `phoneless-${n}`, name: String(action.name ?? ''), phoneless: true })
+      return joinGame(next, { id: `phoneless-${n}`, name: String(action.name ?? ''), phoneless: true, team })
     }
 
     case 'round': {
@@ -522,8 +534,8 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
     }
 
     case 'remove': {
-      need(isHost || action.seatId === seatId, 'Only the host can remove other players.')
       const target = next.seats.find((s) => s.id === action.seatId && !s.gone)
+      need(isHost || action.seatId === seatId || typedPartner(next, seat, target), 'Only the host can remove other players.')
       need(!!target, 'That player has already left.')
       remove(next, target!)
       return next
@@ -560,7 +572,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
 /** Why the game can't start yet, or null when it can. */
 export function startProblem({ game, mode, seats }: Pick<GameState, 'game' | 'mode' | 'seats'>): string | null {
   const phoneless = seats.find((s) => s.phoneless)
-  if (game === 'battle' && phoneless) {
+  if (game === 'battle' && mode === 'solo' && phoneless) {
     return `${phoneless.name} needs a phone to see their secret numbers. Remove them and have them scan the code.`
   }
   if (isScoreboard(game)) {
@@ -578,7 +590,8 @@ export function startProblem({ game, mode, seats }: Pick<GameState, 'game' | 'mo
   }
   if (seats.length < 4) return `Team games need four players. ${4 - seats.length} to go.`
   if (seats.filter((s) => s.team === 0).length !== 2) return 'Put two players in each team.'
-  return null
+  const without = ([0, 1] as const).find((team) => seats.every((s) => s.team !== team || s.phoneless))
+  return without === undefined ? null : `Team ${without + 1} needs a phone to see its secret numbers.`
 }
 
 function start(state: GameState, random: Random) {

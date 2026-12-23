@@ -1,7 +1,7 @@
 import QRCode from 'qrcode'
 import { useMemo, useState } from 'react'
 import type { Me, Snapshot } from '../../shared/api.ts'
-import { GAMES, isScoreboard, maxPlayers, startProblem, type GameName, type Seat } from '../../shared/game.ts'
+import { GAMES, isScoreboard, maxPlayers, startProblem, typedPartner, type GameName, type Seat } from '../../shared/game.ts'
 import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { SignIn } from './Home.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
@@ -95,6 +95,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   const [copied, setCopied] = useState(false)
   const isHost = game.hostSeatId === game.mySeatId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
+  const mySeat = game.seats.find((s) => s.id === game.mySeatId)!
   const hostAway = useSteady(live.connected && !online.includes(game.hostSeatId), 20_000)
   const url = `${location.origin}/g/${game.code}`
   const problem = startProblem(game)
@@ -131,7 +132,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
           To team {s.team === 0 ? 2 : 1}
         </button>
       )}
-      {isHost && s.id !== game.mySeatId && (
+      {s.id !== game.mySeatId && (isHost || typedPartner(game, mySeat, s)) && (
         <SureButton label="Remove" sure="Tap to remove" disabled={busy} onSure={() => send({ type: 'remove', seatId: s.id })} />
       )}
     </li>
@@ -206,6 +207,10 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         ))}
       </div>
 
+      {game.game === 'battle' && game.mode === 'teams' && (
+        <p className="quiet">One phone per team is enough.</p>
+      )}
+
       {game.mode === 'solo' ? (
         <ul className="players">{game.seats.map(player)}</ul>
       ) : (
@@ -216,12 +221,26 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
               {game.seats.filter((s) => s.team === team).map(player)}
               {!game.seats.some((s) => s.team === team) && <li className="quiet">Nobody yet</li>}
             </ul>
+            {game.game === 'battle' && mySeat.team === team && !full &&
+              game.seats.filter((s) => s.team === team).length < 2 && (
+                <AddPlayer
+                  label="Type in your partner's name"
+                  hint="You enter their darts on this phone. If they have a phone, they can scan the code instead."
+                  busy={busy}
+                  add={(name) => send({ type: 'add_player', name })}
+                />
+              )}
           </section>
         ))
       )}
 
       {isHost && isScoreboard(game.game) && !full && (game.mode === 'teams' || game.seats.length < 2) && (
-        <AddPlayer busy={busy} add={(name) => send({ type: 'add_player', name })} />
+        <AddPlayer
+          label="Add a player without a phone"
+          hint="You mark the scoreboard for them."
+          busy={busy}
+          add={(name) => send({ type: 'add_player', name })}
+        />
       )}
 
       <Notice onClose={clear}>{error}</Notice>
@@ -262,8 +281,13 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   )
 }
 
-/** For the scoreboard games, where one phone can keep the scoreboard for everyone. */
-function AddPlayer({ busy, add }: { busy: boolean; add: (name: string) => Promise<void> }) {
+/** Types in someone who plays without a phone of their own. */
+function AddPlayer({ label, hint, busy, add }: {
+  label: string
+  hint: string
+  busy: boolean
+  add: (name: string) => Promise<void>
+}) {
   const [name, setName] = useState('')
   return (
     <form
@@ -274,12 +298,12 @@ function AddPlayer({ busy, add }: { busy: boolean; add: (name: string) => Promis
       }}
     >
       <label>
-        Add a player without a phone
+        {label}
         <span className="row">
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={16} autoComplete="off" />
           <button disabled={busy || !name.trim()}>Add</button>
         </span>
-        <small>You mark the scoreboard for them.</small>
+        <small>{hint}</small>
       </label>
     </form>
   )

@@ -206,6 +206,53 @@ test('teams share numbers and take turns throwing', () => {
   assert.deepEqual(viewFor(g, x!.seatIds[0]!).marks, viewFor(g, x!.seatIds[1]!).marks)
 })
 
+/** Ana and Ben on phones, one in each team, with partners typed in by name. */
+function twoPhones() {
+  let g = run(lobby('Ana', 'Ben'), 'Ana', { type: 'set_mode', mode: 'teams' })
+  g = run(g, 'Ana', { type: 'add_player', name: 'Cas' })
+  return run(g, 'Ben', { type: 'add_player', name: 'Dee' })
+}
+
+test('two phones can play a team game, with partners typed in', () => {
+  let g = twoPhones()
+  assert.deepEqual(g.seats.map((s) => [s.name, s.team]), [['Ana', 0], ['Ben', 1], ['Cas', 0], ['Dee', 1]])
+  assert.throws(() => run(g, 'Ben', { type: 'add_player', name: 'Eve' }), /already has two/)
+  g = run(g, 'Ana', { type: 'start' })
+  const phones = g.sides.map((s) => s.seatIds[0]!)
+  const threw: string[] = []
+  for (let i = 0; i < 4; i++) {
+    threw.push(g.seats.find((s) => s.id === g.throwerSeatId)!.name)
+    assert.throws(() => run(g, phones[1 - (i % 2)]!, { type: 'submit', darts: [MISS, MISS, MISS] }), /not your turn/)
+    g = run(g, phones[i % 2]!, { type: 'submit', darts: [MISS, MISS, MISS] })
+  }
+  assert.deepEqual([...threw].sort(), ['Ana', 'Ben', 'Cas', 'Dee'])
+
+  const target = g.sides[1]!.numbers[0]!
+  g = run(g, phones[0]!, { type: 'submit', darts: [D(target), MISS, MISS] })
+  g = run(g, phones[1]!, { type: 'confirm' })
+  assert.equal(left(g.sides[1]!), 2)
+})
+
+test('each phone manages only its own typed-in partner, and every team needs a phone', () => {
+  const g = twoPhones()
+  const [cas, dee] = [g.seats[2]!.id, g.seats[3]!.id]
+  assert.throws(() => run(g, 'Ben', { type: 'remove', seatId: cas }), /Only the host/)
+  assert.equal(run(g, 'Ben', { type: 'remove', seatId: dee }).seats.length, 3)
+  assert.throws(() => run(lobby('Ana', 'Ben'), 'Ana', { type: 'add_player', name: 'Cas' }), /needs a phone/)
+
+  let bad = run(g, 'Ana', { type: 'set_team', seatId: 'Ben', team: 0 })
+  bad = run(bad, 'Ana', { type: 'set_team', seatId: cas, team: 1 })
+  assert.throws(() => run(bad, 'Ana', { type: 'start' }), /Team 2 needs a phone/)
+  assert.throws(() => run(run(g, 'Ana', { type: 'set_mode', mode: 'solo' }), 'Ana', { type: 'start' }), /needs a phone/)
+})
+
+test('a team is out when its only phone leaves', () => {
+  let g = run(twoPhones(), 'Ana', { type: 'start' })
+  g = run(g, 'Ben', { type: 'remove', seatId: 'Ben' })
+  assert.equal(g.phase, 'over')
+  assert.equal(g.sides.find((s) => s.id === g.winnerId)!.name, 'Ana & Cas')
+})
+
 test('uneven teams and single players cannot start; only the host can', () => {
   assert.throws(() => run(lobby('Ana'), 'Ana', { type: 'start' }), RuleError)
   assert.throws(() => run(lobby('Ana', 'Ben'), 'Ben', { type: 'start' }), RuleError)
