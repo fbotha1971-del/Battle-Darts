@@ -76,7 +76,7 @@ function Marking(props: Props) {
         <h1>{mine ? 'Your throw' : `${who} to throw`}</h1>
         <p>
           {started
-            ? `Tap ${mine ? 'your' : 'their'} column once for every mark.`
+            ? `Tap ${mine ? 'your' : 'their'} column once for every hit.`
             : `${mine ? 'You need' : `${who} needs`} a double to get in: 10 to 20, or the bull.`}
         </p>
       </div>
@@ -132,14 +132,19 @@ function Marking(props: Props) {
   )
 }
 
-/** One, two or three chalk strokes, the third being the ring that opens the number. */
+/** Three places next to each other, with a chalk X for every hit. */
 function Chalk({ n, fresh }: { n: number; fresh: number }) {
-  const cls = (i: number) => (i > n - fresh ? 'fresh' : '')
   return (
-    <svg viewBox="0 0 32 32" className="chalk" aria-hidden="true">
-      {n >= 1 && <path className={cls(1)} d="M8 25Q15 17 24.5 7" />}
-      {n >= 2 && <path className={cls(2)} d="M8.5 7.500Q17 15 24 24.5" />}
-      {n >= 3 && <path className={cls(3)} d="M17 3C8 2.5 3 9 3.2 16.5 3.5 24.5 9.5 29.3 16.5 29 24.5 28.6 29.3 22.5 28.9 15.5 28.5 8 23 3.2 15 3.3" />}
+    <svg viewBox="0 0 84 28" className="chalk" aria-hidden="true">
+      {Array.from({ length: MARKS_TO_OPEN }, (_, i) => (
+        <g key={i} transform={`translate(${i * 28} 0)`}>
+          {i < n ? (
+            <path className={i >= n - fresh ? 'fresh' : ''} d="M5.5 22.5Q13 15 22 5.5M6 6Q14.5 13 21.5 22" />
+          ) : (
+            <circle cx="14" cy="14" r="1.5" className="empty" />
+          )}
+        </g>
+      ))}
     </svg>
   )
 }
