@@ -20,7 +20,6 @@ export function Home({ me, error, refresh, open }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rules, setRules] = useState(false)
-  const [code, setCode] = useState('')
   const resume = me?.games[0]
 
   const create = async (game: GameName) => {
@@ -92,30 +91,6 @@ export function Home({ me, error, refresh, open }: Props) {
           </section>
         )
       )}
-
-      <section>
-        <h2>Join a game</h2>
-        <p className="quiet">Scan the QR code on the host's phone with your camera, or type the code under it.</p>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (code.length === 5) open(code)
-          }}
-        >
-          <input
-            aria-label="Game code"
-            className="code-input"
-            value={code}
-            maxLength={5}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
-          />
-          <button disabled={code.length !== 5}>Join</button>
-        </form>
-      </section>
 
       <section>
         <h2>Invite friends to the app</h2>
