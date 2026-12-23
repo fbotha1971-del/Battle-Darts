@@ -155,3 +155,25 @@ test('unknown games and malformed actions fail cleanly', { skip }, async () => {
   const { rows } = await db.query('select version from battle_darts.games where code = $1', [code])
   assert.equal(rows[0].version, version)
 })
+
+test('Killer over HTTP: pick it, add a player by name, mark and score', { skip }, async () => {
+  const ana = await member('Ana')
+  assert.equal((await ana.call('POST', '/api/games', { game: 'chess' })).status, 400)
+  const { code } = (await ana.call('POST', '/api/games', { game: 'killer' })).body
+  assert.equal((await ana.act(code, { type: 'add_player', name: 'Ben' })).status, 200)
+  assert.equal((await ana.act(code, { type: 'start' })).status, 200)
+  const round = { marks: { 20: 3 }, score: 60, started: false }
+  assert.equal((await ana.act(code, { type: 'round', round })).status, 200)
+  const { game } = await ana.see(code)
+  assert.equal(game.killer!.cards.find((c) => c.total === 60)?.marks[20], 3)
+})
+
+test('games saved before Killer existed still load and play', { skip }, async () => {
+  const ana = await member('Ana')
+  const { code } = (await ana.call('POST', '/api/games')).body
+  await browser().call('POST', `/api/games/${code}/join`, { name: 'Ben' })
+  await db.query(
+    `update battle_darts.games set state = state - 'game' - 'level' - 'rounds' - 'draft' where code = $1`, [code])
+  assert.equal((await ana.act(code, { type: 'start' })).status, 200)
+  assert.equal(Object.keys((await ana.see(code)).game.marks).length, 3)
+})

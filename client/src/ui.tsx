@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MarkIcon } from './Board.tsx'
-import type { Mark } from '../../shared/game.ts'
+import type { GameView, Mark } from '../../shared/game.ts'
+import { KillerRules } from './Killer.tsx'
 
 export function Notice({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   if (!children) return null
@@ -78,7 +79,11 @@ export function Key({ mark, children }: { mark: Mark; children: ReactNode }) {
   )
 }
 
-export function Rules() {
+export function Rules({ game }: { game?: Pick<GameView, 'game' | 'level'> }) {
+  return game?.game === 'killer' ? <KillerRules level={game.level} /> : <BattleRules />
+}
+
+function BattleRules() {
   return (
     <div className="rules">
       <p>Everyone gets three secret numbers. Find the others' numbers and knock them out. Last one standing wins.</p>
