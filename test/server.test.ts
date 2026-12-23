@@ -202,7 +202,7 @@ test('the spectator link hides even your own numbers and never shows you as onli
   for (const { game, online } of [seen, JSON.parse(stream.first.slice('data: '.length)) as Snapshot]) {
     assert.equal(game.mySeatId, null)
     assert.deepEqual(game.marks, {})
-    assert.ok(game.sides.every((s) => s.reveal === null && s.card?.lost.length === 0))
+    assert.ok(game.sides.every((s) => s.reveal === null && Object.keys(s.board!).length === 0))
     assert.deepEqual(online, [])
   }
   assert.deepEqual((await ben.see(code)).online, [])

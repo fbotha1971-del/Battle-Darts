@@ -327,16 +327,15 @@ test('no view ever leaks a number the player should not know', () => {
         const throwing = mine && mine === g.sides[g.turnSide]
         // Numbers their owners closed themselves are announced to all players.
         const announced = g.events.filter((e) => e.kind === 'own').map((e) => e.number!)
-        // A spectator only gets what both sides of a two-sided game know anyway.
-        const shared = g.sides.length === 2 ? g.sides.flatMap((s) => s.taken) : []
-        const known = new Set(
-          mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : [...shared, ...announced],
-        )
+        // A spectator sees every hit and miss, but nothing that is still in play.
+        const settled = g.sides.flatMap((s) => [...s.taken, ...s.closed, ...s.lost])
+        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : settled)
+        const inPlay = g.sides.flatMap((s) => s.numbers.filter((n) => !s.lost.includes(n)))
         for (const n of Object.keys(view.marks)) assert.ok(known.has(Number(n)))
         for (const s of view.sides) {
           assert.equal(s.reveal, null)
-          assert.equal(s.card === null, viewer !== null)
-          for (const n of s.card?.lost ?? []) assert.ok(known.has(n))
+          assert.equal(s.board === null, viewer !== null)
+          for (const n of Object.keys(s.board ?? {})) assert.ok(!inPlay.includes(Number(n)))
         }
         for (const e of view.events) assert.ok(e.number === null || known.has(e.number))
         if (!throwing) {
@@ -350,20 +349,17 @@ test('no view ever leaks a number the player should not know', () => {
   }
 })
 
-test('a spectator sees hits and misses, but only numbers that every player knows', () => {
+test('a spectator sees hits and misses on every board, and the rest only at the end', () => {
   let g = solo()
-  g = throws(g, T(4), T(20), T(1)) // Knocks out Ben's 4, closes an empty 20 and loses Ana's own 1.
+  // Knocks out Ben's 4, closes an empty 20 and loses Ana's own 1.
+  g = throws(g, T(4), T(20), T(1))
+  assert.deepEqual(viewFor(g, null).sides.map((s) => s.board), [{}, {}], 'nothing until the hit is confirmed')
   g = run(g, seat(g, 1), { type: 'confirm' })
   const view = viewFor(g, null)
   assert.deepEqual(view.marks, {})
-  assert.deepEqual(view.sides.map((s) => s.card), [
-    { hits: 1, misses: 1, lost: [1] },
-    { hits: 0, misses: 0, lost: [4] },
-  ])
-  assert.deepEqual(view.events.filter((e) => e.number).map((e) => [e.kind, e.number]), [['knockout', 4], ['own', 1]])
+  assert.deepEqual(view.sides.map((s) => s.board), [{ 1: 'lost', 4: 'taken', 20: 'closed' }, { 4: 'lost' }])
 
-  let three = solo(3)
-  three = throws(three, T(4), MISS, MISS)
-  three = run(three, seat(three, 1), { type: 'confirm' })
-  assert.deepEqual(viewFor(three, null).sides[1]!.card, { hits: 0, misses: 0, lost: [] }, 'the third player is not told')
+  g = throws(g, T(2), T(3), MISS)
+  g = run(g, seat(g, 0), { type: 'confirm' })
+  assert.deepEqual(viewFor(g, null).sides[1]!.board, { 2: 'taken', 3: 'taken', 4: 'lost', 5: 'own', 6: 'own' })
 })

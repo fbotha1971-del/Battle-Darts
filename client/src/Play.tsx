@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Me, Snapshot } from '../../shared/api.ts'
-import { closedBy, DARTS_PER_TURN, NUMBERS_PER_SIDE, type Action, type GameEvent, type GameView } from '../../shared/game.ts'
+import { closedBy, DARTS_PER_TURN, type Action, type GameEvent, type GameView } from '../../shared/game.ts'
 import { useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { Board, dartLabel, dartWords, type PlacedDart } from './Board.tsx'
 import { KillerPlay, ROW_NAME } from './Killer.tsx'
 import { KricketPlay } from './Kricket.tsx'
 import { useUnsaved } from './update.ts'
 import { X01Play } from './X01.tsx'
-import { Key, Notice, Rules, Sheet, SureButton } from './ui.tsx'
+import { Key, Notice, Pips, Rules, Sheet, SureButton } from './ui.tsx'
 import { InviteToWatch } from './Watch.tsx'
 
 const list = (items: (string | number)[]) =>
@@ -138,11 +138,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
             return (
               <li key={s.id} className={`${s.id === game.turnSideId ? 'up' : ''} ${s.out ? 'out' : ''}`}>
                 <span className="side-name">{s.name}</span>
-                <span className="pips" role="img" aria-label={`${s.left} numbers left`}>
-                  {Array.from({ length: NUMBERS_PER_SIDE }, (_, i) => (
-                    <i key={i} className={i < s.left ? 'on' : ''} />
-                  ))}
-                </span>
+                <Pips left={s.left} />
                 <small>{s.out ? 'Out' : s.id === game.mySideId ? 'You' : away ? 'Offline' : `${s.left} left`}</small>
               </li>
             )

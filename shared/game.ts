@@ -832,16 +832,7 @@ export type SideView = {
   /** Only once the game is over. */
   reveal: { numbers: number[]; lost: number[] } | null
   /** Battle Darts, for spectators only. */
-  card: SpectatorCard | null
-}
-
-export type SpectatorCard = {
-  /** Opponents' numbers this side knocked out. */
-  hits: number
-  /** Numbers this side closed that nobody had. */
-  misses: number
-  /** Which of its own numbers are gone, as far as every player knows. */
-  lost: number[]
+  board: Record<number, Mark> | null
 }
 
 export type PendingView = {
@@ -905,20 +896,17 @@ export type GameView = {
   winnerId: string | null
 }
 
-/** Whether a side is told which number an event was about. */
-const knowsNumber = (e: GameEvent, side: Side) => e.kind === 'own' || e.sideId === side.id || e.targetId === side.id
-
-function spectatorCard(state: GameState, side: Side): SpectatorCard {
-  // With two sides, both know every knockout. With more, only the two it was between do.
-  const known = state.phase === 'over' || state.sides.length === 2
-  const ownGoals = side.lost.filter((n) => !state.sides.some((s) => s.taken.includes(n)))
-  return { hits: side.taken.length, misses: side.closed.length, lost: known ? side.lost : ownGoals }
+/** One side's board as a spectator sees it: hits, misses and lost numbers, but no number still in play. */
+function spectatorBoard(state: GameState, side: Side): Record<number, Mark> {
+  const board: Record<number, Mark> = {}
+  if (state.phase === 'over') for (const n of side.numbers) board[n] = 'own'
+  for (const n of side.closed) board[n] = 'closed'
+  for (const n of side.taken) board[n] = 'taken'
+  for (const n of side.lost) board[n] = 'lost'
+  return board
 }
 
-/**
- * What one player may see. With no seat, it is what a spectator may see. A player can open
- * the spectator link too, so that is only what every side has been told already.
- */
+/** What one player may see. With no seat, it is what a spectator may see: everything but the numbers still in play. */
 export function viewFor(state: GameState, seatId: string | null): GameView {
   const me = state.seats.find((s) => s.id === seatId) ?? null
   const mine = sideOf(state, me?.id ?? null)
@@ -992,7 +980,7 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
       left: left(s),
       out: !alive(state, s),
       reveal: over ? { numbers: s.numbers, lost: s.lost } : null,
-      card: me || isScoreboard(state.game) ? null : spectatorCard(state, s),
+      board: me || isScoreboard(state.game) ? null : spectatorBoard(state, s),
     })),
     turn: state.turn,
     turnSideId: turnSide?.id ?? null,
@@ -1002,8 +990,10 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     marks,
     pending,
     events: state.events.map((e) => {
-      const known = me ? mine !== null && knowsNumber(e, mine) : state.sides.every((s) => knowsNumber(e, s))
-      return over || known || isScoreboard(state.game) ? e : { ...e, number: null }
+      const party = mine !== null && (e.sideId === mine.id || e.targetId === mine.id)
+      const ownGoal = mine !== null && e.kind === 'own'
+      // Numbers in events are always out of play, so a spectator may see them all.
+      return over || !me || party || ownGoal || isScoreboard(state.game) ? e : { ...e, number: null }
     }),
     winnerId: state.winnerId,
   }

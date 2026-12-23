@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { NUMBERS_PER_SIDE, type GameView, type SideView } from '../../shared/game.ts'
+import type { GameView, Mark, SideView } from '../../shared/game.ts'
 import { useGame, useWakeLock } from './api.ts'
+import { Board } from './Board.tsx'
 import { KillerPlay } from './Killer.tsx'
 import { KricketPlay } from './Kricket.tsx'
 import { GAME_NAME } from './Lobby.tsx'
 import { Log } from './Play.tsx'
 import { SendButtons } from './Share.tsx'
-import { NoGame, Rules, Sheet } from './ui.tsx'
+import { Key, NoGame, Pips, Rules, Sheet } from './ui.tsx'
 import { X01Play } from './X01.tsx'
 
 /** The live score cards for someone who isn't playing. Nothing here can change the game. */
@@ -21,7 +22,7 @@ export function Watch({ code, goHome }: { code: string; goHome: () => void }) {
   // The view has no seat in it, so the game screens show no way to make a move.
   const props = { game, isHost: false, me: null, busy: true, send: async () => {}, goHome }
   return (
-    <main className="play">
+    <main className={game.game === 'battle' ? 'play watch' : 'play'}>
       <header className="bar">
         <span className="game-code">Live: {GAME_NAME[game.game]}</span>
         <button className="plain" onClick={() => setRules(true)}>
@@ -39,7 +40,7 @@ export function Watch({ code, goHome }: { code: string; goHome: () => void }) {
           ) : game.kricket ? (
             <KricketPlay {...props} />
           ) : (
-            <BattleCards game={game} />
+            <BattleBoards game={game} />
           )}
           <Log game={game} />
         </>
@@ -74,22 +75,32 @@ function Waiting({ game }: { game: GameView }) {
   )
 }
 
-function BattleCards({ game }: { game: GameView }) {
+const LABELS: Record<Mark, string> = {
+  taken: 'hit',
+  closed: 'miss, nobody had it',
+  lost: 'their own number, gone',
+  own: 'their own number, never found',
+}
+
+/** Every side's dartboard next to each other. */
+function BattleBoards({ game }: { game: GameView }) {
   return (
     <>
       <div className="status">
         <BattleStatus game={game} />
       </div>
-      <ul className="cards">
+      <ul className={game.sides.length > 2 ? 'boards many' : 'boards'}>
         {game.sides.map((s) => (
-          <BattleCard key={s.id} side={s} up={s.id === game.turnSideId} />
+          <BattleBoard key={s.id} side={s} up={s.id === game.turnSideId} />
         ))}
       </ul>
-      {game.phase !== 'over' && (
-        <p className="quiet">
-          A hit knocks out a number someone was hiding. A miss closes a number nobody had. Numbers still in play stay secret.
-        </p>
-      )}
+      <p className="quiet turn-phone">Turn your phone sideways for bigger boards.</p>
+      <div className="keys">
+        <Key mark="taken">Hit</Key>
+        <Key mark="closed">Miss</Key>
+        <Key mark="lost">Own number, gone</Key>
+        {game.phase === 'over' && <Key mark="own">Never found</Key>}
+      </div>
     </>
   )
 }
@@ -122,34 +133,19 @@ function BattleStatus({ game }: { game: GameView }) {
   return <h1>{game.seats.find((s) => s.id === game.throwerSeatId)?.name} to throw</h1>
 }
 
-function BattleCard({ side, up }: { side: SideView; up: boolean }) {
-  const { hits, misses, lost } = side.card!
-  const gone = NUMBERS_PER_SIDE - side.left
-  // The end of the game shows everyone's numbers, here as on the players' phones.
-  const standing = side.reveal?.numbers.filter((n) => !lost.includes(n))
+function BattleBoard({ side, up }: { side: SideView; up: boolean }) {
+  const marks = side.board!
+  const count = (mark: Mark) => Object.values(marks).filter((m) => m === mark).length
   return (
     <li className={`${up ? 'up' : ''} ${side.out ? 'out' : ''}`}>
-      <span className="side-name">{side.name}</span>
-      <small>{side.out ? 'Out' : `${side.left} of ${NUMBERS_PER_SIDE} numbers left`}</small>
-      {/* Knocked-out numbers come first, so the order says nothing about the hidden ones. */}
-      <ol className="secret" aria-label="Secret numbers">
-        {Array.from({ length: NUMBERS_PER_SIDE }, (_, i) => (
-          <li key={i} className={i < gone ? 'gone' : standing ? 'standing' : ''}>
-            {i < gone ? (lost[i] ?? '✕') : (standing?.[i - gone] ?? '?')}
-            <span className="sr">{i < gone ? ' knocked out' : standing ? ' never found' : ' still hidden'}</span>
-          </li>
-        ))}
-      </ol>
-      <dl>
-        <div>
-          <dt>Hits</dt>
-          <dd>{hits}</dd>
-        </div>
-        <div>
-          <dt>Misses</dt>
-          <dd>{misses}</dd>
-        </div>
-      </dl>
+      <div className="board-head">
+        <span className="side-name">{side.name}</span>
+        <Pips left={side.left} />
+        <small>
+          {side.out ? 'Out. ' : ''}Hits {count('taken')}, misses {count('closed')}
+        </small>
+      </div>
+      <Board marks={marks} labels={LABELS} />
     </li>
   )
 }

@@ -213,17 +213,28 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 
 /* Spectators */
 .link { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
-.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-.cards > li { min-width: 0; padding: 0.7rem 0.8rem; border-radius: 10px; background: var(--panel); border: 2px solid transparent; }
-.cards > li.up { border-color: var(--bone); }
-.cards > li.out .side-name { text-decoration: line-through; color: var(--dim); }
-.secret { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; margin: 0.6rem 0; }
-.secret li { display: grid; place-items: center; min-height: 3rem; border-radius: 8px; border: 1.5px dashed var(--line); color: var(--dim); font: 400 1.35rem var(--display); }
-.secret li.gone { border: 0; background: var(--taken); color: var(--ink); }
-.secret li.standing { border: 1.5px solid var(--bone); color: var(--bone); }
-.cards dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; margin: 0; }
-.cards dt { font-size: 0.875rem; color: var(--dim); }
-.cards dd { margin: 0; font: 400 1.75rem/1.15 var(--display); }
+.boards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.boards > li { min-width: 0; padding: 0.5rem; border-radius: 10px; background: var(--panel); border: 2px solid transparent; }
+.boards > li.up { border-color: var(--bone); }
+.boards > li.out .side-name { text-decoration: line-through; color: var(--dim); }
+.board-head { margin-bottom: 0.5rem; }
+@media (orientation: landscape) {
+  main.watch { max-width: 80rem; }
+  .turn-phone { display: none; }
+  .boards.many { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .boards:not(.many) .board-head { display: flex; align-items: center; gap: 0.6rem; }
+  .boards:not(.many) .board-head small { margin-left: auto; white-space: nowrap; }
+  .boards:not(.many) .board { max-width: min(100%, 100dvh - 9.5rem); }
+}
+/* A phone on its side: one line on top, so that both boards fit on the screen. */
+@media (orientation: landscape) and (max-height: 520px) {
+  main.watch { position: relative; gap: 0.4rem; padding-top: max(0.25rem, env(safe-area-inset-top)); padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+  .watch .status { min-height: 0; }
+  .watch .boards > li { padding: 0.35rem 0.5rem; }
+  .watch .board-head { margin-bottom: 0.25rem; }
+  .watch .boards:not(.many) .board { max-width: min(100%, 100dvh - 8.2rem); }
+  .watch h1 { font-size: 1.4rem; }
+}
 
 /* Killer */
 .turn { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }

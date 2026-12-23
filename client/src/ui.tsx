@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MarkIcon } from './Board.tsx'
-import type { GameView, Mark } from '../../shared/game.ts'
+import { NUMBERS_PER_SIDE, type GameView, type Mark } from '../../shared/game.ts'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
 import { X01Rules } from './X01.tsx'
@@ -78,6 +78,17 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         {children}
       </div>
     </dialog>
+  )
+}
+
+/** How many secret numbers a side has left. */
+export function Pips({ left }: { left: number }) {
+  return (
+    <span className="pips" role="img" aria-label={`${left} numbers left`}>
+      {Array.from({ length: NUMBERS_PER_SIDE }, (_, i) => (
+        <i key={i} className={i < left ? 'on' : ''} />
+      ))}
+    </span>
   )
 }
 
