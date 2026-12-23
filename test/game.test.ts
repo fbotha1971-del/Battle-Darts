@@ -327,9 +327,16 @@ test('no view ever leaks a number the player should not know', () => {
         const throwing = mine && mine === g.sides[g.turnSide]
         // Numbers their owners closed themselves are announced to all players.
         const announced = g.events.filter((e) => e.kind === 'own').map((e) => e.number!)
-        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : [])
+        // A spectator sees every hit and miss, but nothing that is still in play.
+        const settled = g.sides.flatMap((s) => [...s.taken, ...s.closed, ...s.lost])
+        const known = new Set(mine ? [...mine.numbers, ...mine.taken, ...mine.closed, ...announced] : settled)
+        const inPlay = g.sides.flatMap((s) => s.numbers.filter((n) => !s.lost.includes(n)))
         for (const n of Object.keys(view.marks)) assert.ok(known.has(Number(n)))
-        for (const s of view.sides) assert.equal(s.reveal, null)
+        for (const s of view.sides) {
+          assert.equal(s.reveal, null)
+          assert.equal(s.board === null, viewer !== null)
+          for (const n of Object.keys(s.board ?? {})) assert.ok(!inPlay.includes(Number(n)))
+        }
         for (const e of view.events) assert.ok(e.number === null || known.has(e.number))
         if (!throwing) {
           assert.equal(view.pending?.darts ?? null, null)
@@ -340,4 +347,19 @@ test('no view ever leaks a number the player should not know', () => {
     assert.equal(g.phase, 'over', `seed ${seed} finished`)
     assert.equal(g.sides.filter((s) => left(s) > 0).length, 1)
   }
+})
+
+test('a spectator sees hits and misses on every board, and the rest only at the end', () => {
+  let g = solo()
+  // Knocks out Ben's 4, closes an empty 20 and loses Ana's own 1.
+  g = throws(g, T(4), T(20), T(1))
+  assert.deepEqual(viewFor(g, null).sides.map((s) => s.board), [{}, {}], 'nothing until the hit is confirmed')
+  g = run(g, seat(g, 1), { type: 'confirm' })
+  const view = viewFor(g, null)
+  assert.deepEqual(view.marks, {})
+  assert.deepEqual(view.sides.map((s) => s.board), [{ 1: 'lost', 4: 'taken', 20: 'closed' }, { 4: 'lost' }])
+
+  g = throws(g, T(2), T(3), MISS)
+  g = run(g, seat(g, 0), { type: 'confirm' })
+  assert.deepEqual(viewFor(g, null).sides[1]!.board, { 2: 'taken', 3: 'taken', 4: 'lost', 5: 'own', 6: 'own' })
 })

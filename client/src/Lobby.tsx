@@ -5,13 +5,15 @@ import { GAMES, isScoreboard, maxPlayers, startProblem, typedPartner, type GameN
 import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { SignIn } from './Home.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
+import { InviteToWatch } from './Watch.tsx'
 
-const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket' }
+export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket' }
 
-export function JoinForm({ snap, me, joined, goHome }: {
+export function JoinForm({ snap, me, joined, watch, goHome }: {
   snap: Snapshot
   me: Me | null
   joined: () => void
+  watch: () => void
   goHome: () => void
 }) {
   const { game } = snap
@@ -48,6 +50,9 @@ export function JoinForm({ snap, me, joined, goHome }: {
       {closed ? (
         <>
           <Notice>{closed}</Notice>
+          <button className="primary" onClick={watch}>
+            Watch the game
+          </button>
           <button onClick={goHome}>Go to the start page</button>
         </>
       ) : (
@@ -93,6 +98,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   const { send, busy, error, clear } = useAct(game.code, snap.version)
   const [rules, setRules] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const isHost = game.hostSeatId === game.mySeatId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   const mySeat = game.seats.find((s) => s.id === game.mySeatId)!
@@ -155,6 +161,9 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
           <p className="quiet">{full ? `All ${game.seats.length} players are in.` : 'Scan to join. No account needed.'}</p>
           <button className="small" onClick={share}>
             {copied ? 'Link copied' : 'Share link'}
+          </button>
+          <button className="plain" onClick={() => setInviting(true)}>
+            Invite to watch
           </button>
         </div>
       </div>
@@ -272,6 +281,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         </div>
       )}
       {!live.connected && <p className="offline">Reconnecting…</p>}
+      {inviting && <InviteToWatch game={game} onClose={() => setInviting(false)} />}
       {rules && (
         <Sheet title="How to play" onClose={() => setRules(false)}>
           <Rules game={game} />

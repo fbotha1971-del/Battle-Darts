@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MarkIcon } from './Board.tsx'
-import type { GameView, Mark } from '../../shared/game.ts'
+import { NUMBERS_PER_SIDE, type GameView, type Mark } from '../../shared/game.ts'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
 import { X01Rules } from './X01.tsx'
@@ -16,6 +16,18 @@ export function Notice({ children, onClose }: { children: ReactNode; onClose?: (
         </button>
       )}
     </div>
+  )
+}
+
+export function NoGame({ code, goHome }: { code: string; goHome: () => void }) {
+  return (
+    <main className="narrow">
+      <h1>No game here</h1>
+      <p>There is no game with the code {code}. Check the code with whoever set it up.</p>
+      <button className="primary" onClick={goHome}>
+        Go to the start page
+      </button>
+    </main>
   )
 }
 
@@ -66,6 +78,17 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         {children}
       </div>
     </dialog>
+  )
+}
+
+/** How many secret numbers a side has left. */
+export function Pips({ left }: { left: number }) {
+  return (
+    <span className="pips" role="img" aria-label={`${left} numbers left`}>
+      {Array.from({ length: NUMBERS_PER_SIDE }, (_, i) => (
+        <i key={i} className={i < left ? 'on' : ''} />
+      ))}
+    </span>
   )
 }
 

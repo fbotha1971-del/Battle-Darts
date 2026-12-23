@@ -46,11 +46,13 @@ export function MarkIcon({ mark }: { mark: Mark }) {
 
 type Props = {
   marks: Record<number, Mark>
+  /** What the marks mean, when the board isn't the viewer's own. */
+  labels?: Record<Mark, string>
   darts?: PlacedDart[]
   onDart?: (dart: PlacedDart) => void
 }
 
-export function Board({ marks, darts = [], onDart }: Props) {
+export function Board({ marks, labels = MARK_LABEL, darts = [], onDart }: Props) {
   const tap = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!onDart) return
     const target = (e.target as Element).closest<SVGElement>('[data-n]')
@@ -67,7 +69,7 @@ export function Board({ marks, darts = [], onDart }: Props) {
     })
   }
 
-  const summary = Object.entries(marks).map(([n, m]) => `${n} ${MARK_LABEL[m]}`)
+  const summary = Object.entries(marks).map(([n, m]) => `${n} ${labels[m]}`)
   return (
     <svg
       className={onDart ? 'board live' : 'board'}
