@@ -8,6 +8,7 @@ import { KricketRules } from './Kricket.tsx'
 import { Scan } from './Scan.tsx'
 import { QR, SendButtons } from './Share.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
+import { SevensRules } from './Sevens.tsx'
 import { X01Rules } from './X01.tsx'
 
 type Props = {
@@ -77,6 +78,10 @@ export function Home({ me, error, refresh, open }: Props) {
               <strong>Kricket</strong>
               <small>Bat for runs, then bowl them out</small>
             </button>
+            <button disabled={busy} onClick={() => create('sevens')}>
+              <strong>7's</strong>
+              <small>From 1 to 7, and don't miss the 7</small>
+            </button>
           </div>
           <button onClick={() => setScanning(true)}>Scan to join a game</button>
           <p className="quiet">
@@ -101,7 +106,7 @@ export function Home({ me, error, refresh, open }: Props) {
         <p className="quiet">Send them a link, or let them scan a code from your phone.</p>
         <SendButtons
           subject="Join me on Battle Darts"
-          text="Join me on Battle Darts. It's Battleships on a real dartboard, with Killer, 501, 301 and Kricket too. Open the link and create an account to start your own games."
+          text="Join me on Battle Darts. It's Battleships on a real dartboard, with Killer, 501, 301, Kricket and 7's too. Open the link and create an account to start your own games."
           url={location.origin}
         />
         <button onClick={() => setInviting(true)}>Scan to invite</button>
@@ -126,6 +131,8 @@ export function Home({ me, error, refresh, open }: Props) {
           <X01Rules />
           <h3>Kricket</h3>
           <KricketRules />
+          <h3>7's</h3>
+          <SevensRules />
         </Sheet>
       )}
     </main>

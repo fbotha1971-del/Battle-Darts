@@ -302,6 +302,14 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .wickets b { font-weight: 400; padding-inline: 0.25rem; }
 .scoreboard .wickets button.next { background: var(--bone); color: var(--ink); }
 
+/* 7's */
+.sevens .total { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1; }
+.sevens .target .mid { background: var(--bone); color: var(--ink); }
+.sevens .fresh { color: var(--taken); }
+.round .thirds { grid-column: 1 / -1; }
+.round .thirds button { display: grid; justify-items: center; line-height: 1.2; }
+.round .thirds b { font: 400 1.5rem var(--display); }
+
 dialog { width: min(34rem, 100%); max-width: none; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--panel); color: inherit; overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .sheet { padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 1rem; }

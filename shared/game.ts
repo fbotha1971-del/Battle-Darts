@@ -2,6 +2,10 @@ import {
   cardsFor, checkRound, hasWon, isOpen, ROWS, TEAM_SIZES, type Card, type Level, type Round, type RoundEntry, type Row,
 } from './killer.ts'
 import { checkBat, checkBowl, matchFor, type Bat, type Bowl, type Delivery, type Match } from './kricket.ts'
+import {
+  checkHits, nextNumber, pointsFor, sevensCard, sevensResult,
+  type Hit, type Penalty, type SevensCard, type SevensResult, type Throw,
+} from './sevens.ts'
 import { checkVisit, leftFor, type Visit, type VisitEntry } from './x01.ts'
 
 /**
@@ -15,7 +19,7 @@ import { checkVisit, leftFor, type Visit, type VisitEntry } from './x01.ts'
 export const NUMBERS_PER_SIDE = 3
 export const DARTS_PER_TURN = 3
 
-export const GAMES = ['battle', 'killer', '501', '301', 'kricket'] as const
+export const GAMES = ['battle', 'killer', '501', '301', 'kricket', 'sevens'] as const
 export type GameName = (typeof GAMES)[number]
 
 /** Every game but Battle Darts: two sides who type in their own scores. */
@@ -78,6 +82,7 @@ export type EventKind =
   | 'undone'
   | 'innings'
   | 'tied'
+  | 'penalty'
 
 export type GameEvent = {
   id: number
@@ -100,6 +105,10 @@ export type GameEvent = {
   bust?: boolean
   /** Kricket: the numbers bowled in this round. */
   wickets?: number[]
+  /** 7's: the number thrown at. */
+  target?: number
+  /** 7's: what the side paid because nobody hit it. */
+  penalty?: Penalty
 }
 
 export type GameState = {
@@ -116,6 +125,9 @@ export type GameState = {
   /** Kricket only: every turn, and one that was taken back. */
   deliveries: Delivery[]
   deliveryDraft: Bat | Bowl | null
+  /** 7's only: every turn, and one that was taken back. */
+  throws: Throw[]
+  throwDraft: Hit[] | null
   mode: Mode
   phase: Phase
   hostSeatId: string
@@ -137,6 +149,7 @@ export type Action =
   | { type: 'visit'; score: number; bust?: boolean; double?: boolean }
   | { type: 'bat'; runs: number }
   | { type: 'bowl'; wickets: number }
+  | { type: 'hits'; hits: Hit[] }
   | { type: 'undo_round' }
   | { type: 'set_mode'; mode: Mode }
   | { type: 'set_team'; seatId: string; team: 0 | 1 }
@@ -175,6 +188,8 @@ export function createGame(code: string, host: { id: string; name: string }, gam
     visitDraft: null,
     deliveries: [],
     deliveryDraft: null,
+    throws: [],
+    throwDraft: null,
     mode: 'solo',
     phase: 'lobby',
     hostSeatId: host.id,
@@ -201,6 +216,8 @@ export function upgrade(saved: GameState): GameState {
     visitDraft: saved.visitDraft ?? null,
     deliveries: saved.deliveries ?? [],
     deliveryDraft: saved.deliveryDraft ?? null,
+    throws: saved.throws ?? [],
+    throwDraft: saved.throwDraft ?? null,
   }
 }
 
@@ -290,6 +307,31 @@ const x01Left = (state: GameState, sideId: string) => leftFor(sideId, state.visi
 /** Kricket: both innings so far. Sides bat in the order they are listed. */
 const kricketMatch = (state: GameState): Match => matchFor(state.sides.map((s) => s.id), state.deliveries)
 
+/** 7's: each side's card, in the same order as the sides. */
+const sevensCards = (state: GameState) => state.sides.map((s) => sevensCard(s.id, state.throws))
+
+/** 7's: who in the side that is up still has to throw at its number, the current thrower included. */
+function sevensToThrow(state: GameState): Seat[] {
+  const side = state.sides[state.turnSide]!
+  const number = nextNumber(sevensCard(side.id, state.throws))
+  const threw = state.throws.filter((t) => t.sideId === side.id && t.number === number).map((t) => t.seatId)
+  return state.seats.filter((s) => side.seatIds.includes(s.id) && !s.gone && !threw.includes(s.id))
+}
+
+/** 7's: moves on after a throw, to a partner who still has to go or else to the other side. */
+function afterThrow(state: GameState) {
+  const more = sevensToThrow(state).length > 0
+  const side = state.sides[state.turnSide]!
+  if (!more) {
+    const last = state.throws.at(-1)!
+    last.ends = true
+    const { goes, total } = sevensCard(side.id, state.throws)
+    const { penalty } = goes.at(-1)!
+    if (penalty) log(state, 'penalty', { sideId: side.id, target: last.number, penalty, number: total })
+  }
+  if (!finishIfWon(state)) endTurn(state, more)
+}
+
 /** Scoreboards: you mark your own side's card, and the host marks for sides without a phone. */
 function canMark(state: GameState, seatId: string | null, side: Side | null): boolean {
   if (!side || !seatId) return false
@@ -299,13 +341,19 @@ function canMark(state: GameState, seatId: string | null, side: Side | null): bo
 }
 
 /** Scoreboards: the round that can still be taken back, which is only ever the latest turn. */
-function undoable(state: GameState, seatId: string | null): Round | Visit | Delivery | null {
-  const played = state.game === 'kricket' ? state.deliveries : isX01(state.game) ? state.visits : state.rounds
+function undoable(state: GameState, seatId: string | null): Round | Visit | Delivery | Throw | null {
+  const played =
+    state.game === 'sevens' ? state.throws
+    : state.game === 'kricket' ? state.deliveries
+    : isX01(state.game) ? state.visits
+    : state.rounds
   const last = played.at(-1)
   if (!last || !seatId) return null
   if (last.turn !== (state.phase === 'over' ? state.turn : state.turn - 1)) return null
   const side = state.sides.find((s) => s.id === last.sideId)!
   if (!present(state, side)) return null
+  // In 7's everyone throws once at each number, so nobody can take over a throw from someone who left.
+  if (state.game === 'sevens' && state.seats.find((s) => s.id === last.seatId)?.gone) return null
   return seatId === state.hostSeatId || canMark(state, seatId, side) ? last : null
 }
 
@@ -442,11 +490,25 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       return next
     }
 
+    case 'hits': {
+      playing(next.game === 'sevens')
+      phase('throwing')
+      need(canMark(next, seatId, current), 'It is not your turn.')
+      const hits = checkHits(action.hits)
+      if (typeof hits === 'string') throw new RuleError(hits)
+      const number = nextNumber(sevensCard(current!.id, next.throws))
+      next.throws.push({ turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId, number, hits, ends: false })
+      const name = next.seats.find((s) => s.id === next.throwerSeatId)?.name ?? null
+      log(next, 'round', { sideId: current!.id, name, target: number, number: pointsFor(number, hits) })
+      afterThrow(next)
+      return next
+    }
+
     case 'undo_round': {
       phase('throwing', 'over')
       const last = undoable(next, seatId)
       if (!last) throw new RuleError('That round can no longer be changed.')
-      next.events = next.events.filter((e) => e.turn < last.turn || !['round', 'won', 'innings', 'tied'].includes(e.kind))
+      next.events = next.events.filter((e) => e.turn < last.turn || !['round', 'won', 'innings', 'tied', 'penalty', 'skipped'].includes(e.kind))
       next.phase = 'throwing'
       next.winnerId = null
       next.turn = last.turn
@@ -462,6 +524,9 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       } else if ('score' in last) {
         next.visits.pop()
         next.visitDraft = { score: last.score, bust: last.bust }
+      } else if ('hits' in last) {
+        next.throws.pop()
+        next.throwDraft = last.hits
       } else {
         next.deliveries.pop()
         next.deliveryDraft = 'runs' in last ? { runs: last.runs } : { wickets: last.wickets }
@@ -573,8 +638,14 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
         }
         resolve(next)
       } else {
-        log(next, 'skipped', { sideId: current!.id })
-        endTurn(next)
+        const name = next.seats.find((s) => s.id === next.throwerSeatId)?.name ?? null
+        log(next, 'skipped', { sideId: current!.id, name })
+        if (next.game === 'sevens') {
+          // Every number has to be thrown at, so a skipped turn is three misses.
+          const number = nextNumber(sevensCard(current!.id, next.throws))
+          next.throws.push({ turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId, number, hits: [], ends: false })
+          afterThrow(next)
+        } else endTurn(next)
       }
       return next
     }
@@ -609,6 +680,8 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       next.visitDraft = null
       next.deliveries = []
       next.deliveryDraft = null
+      next.throws = []
+      next.throwDraft = null
       next.winnerId = null
       return next
 
@@ -721,6 +794,10 @@ function hasFinished(state: GameState, side: Side): boolean {
     const { result } = kricketMatch(state)
     return result !== null && result !== 'tied' && result.winnerId === side.id
   }
+  if (state.game === 'sevens') {
+    const result = sevensResult(sevensCards(state))
+    return result !== null && typeof result === 'object' && result.winnerId === side.id
+  }
   if (state.game !== 'killer') return false
   const last = state.rounds.at(-1)
   return last?.shanghai ? last.sideId === side.id : hasWon(...killerCards(state, side.id))
@@ -732,8 +809,12 @@ function finishIfWon(state: GameState): boolean {
   let tied = false
   if (standing.length > 1) {
     const finished = standing.find((s) => hasFinished(state, s))
-    tied = !finished && state.game === 'kricket' && kricketMatch(state).result === 'tied'
-    if (!finished && !tied) return false
+    const result =
+      state.game === 'kricket' ? kricketMatch(state).result
+      : state.game === 'sevens' ? sevensResult(sevensCards(state))
+      : null
+    tied = result === 'tied'
+    if (!finished && !tied && result !== 'nobody') return false
     winner = finished ?? null
   }
   state.phase = 'over'
@@ -742,6 +823,7 @@ function finishIfWon(state: GameState): boolean {
   state.draft = null
   state.visitDraft = null
   state.deliveryDraft = null
+  state.throwDraft = null
   state.winnerId = winner?.id ?? null
   log(state, tied ? 'tied' : 'won', { sideId: state.winnerId })
   return true
@@ -757,6 +839,7 @@ function endTurn(state: GameState, again = false) {
   state.draft = null
   state.visitDraft = null
   state.deliveryDraft = null
+  state.throwDraft = null
   state.phase = 'throwing'
   if (!again) {
     do {
@@ -798,7 +881,10 @@ function remove(state: GameState, target: Seat) {
 
   const side = sideOf(state, target.id)!
   if (present(state, side)) {
-    if (state.throwerSeatId === target.id) pickThrower(state)
+    if (state.throwerSeatId !== target.id) return
+    // In 7's the others may all have thrown already, and then the side's go is over.
+    if (state.game === 'sevens' && sevensToThrow(state).length === 0) afterThrow(state)
+    else pickThrower(state)
     return
   }
   // The whole side has left, so it is out of the game.
@@ -865,6 +951,17 @@ export type KricketView = ScoreboardView & {
   draft: Bat | Bowl | null
 }
 
+export type SevensView = ScoreboardView & {
+  /** In the same order as sides. */
+  cards: SevensCard[]
+  /** The number the side that is up throws at. */
+  number: number
+  /** Who in that side throws at it after the current thrower. */
+  nextSeatIds: string[]
+  draft: Hit[] | null
+  result: SevensResult
+}
+
 export type KillerView = ScoreboardView & {
   /** In the same order as sides. */
   cards: Card[]
@@ -880,6 +977,7 @@ export type GameView = {
   killer: KillerView | null
   x01: X01View | null
   kricket: KricketView | null
+  sevens: SevensView | null
   mode: Mode
   phase: Phase
   hostSeatId: string
@@ -952,6 +1050,18 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     state.game === 'kricket' && state.sides.length > 0
       ? { ...scoreboard, match: kricketMatch(state), deliveries: state.deliveries, draft: state.deliveryDraft }
       : null
+  let sevens: SevensView | null = null
+  if (state.game === 'sevens' && state.sides.length > 0) {
+    const cards = sevensCards(state)
+    sevens = {
+      ...scoreboard,
+      cards,
+      number: nextNumber(cards[state.turnSide]!),
+      nextSeatIds: over ? [] : sevensToThrow(state).map((s) => s.id).filter((id) => id !== state.throwerSeatId),
+      draft: state.throwDraft,
+      result: sevensResult(cards),
+    }
+  }
   const killer: KillerView | null =
     state.game === 'killer' && state.sides.length > 0
       ? {
@@ -969,6 +1079,7 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
     killer,
     x01,
     kricket,
+    sevens,
     mode: state.mode,
     phase: state.phase,
     hostSeatId: state.hostSeatId,

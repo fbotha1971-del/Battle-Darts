@@ -9,6 +9,7 @@ teams of 2, 3 or 4, where each side marks its own
 column and types in its score each round, in an Easy or a Pro version. 501 and 301
 use the same two sides: type in each round's score, count down and finish on a double.
 In Kricket one side bats for runs while the other bowls 1 to 10 in order, then they swap.
+In 7's both sides throw at 1 up to 7, and pay for missing the 3, 5 or 7.
 
 ## How it fits together
 
@@ -22,6 +23,7 @@ In Kricket one side bats for runs while the other bowls 1 to 10 in order, then t
   totals are worked out from them.
 - `shared/x01.ts` holds the 501 and 301 rules, in the same way.
 - `shared/kricket.ts` holds the Kricket rules, in the same way.
+- `shared/sevens.ts` holds the rules of 7's, in the same way.
 - `server/` is an Express app. It stores each game as one row in Postgres
   (Supabase) and streams changes to phones with server-sent events.
 - `client/` is a React app that can be added to a phone's home screen.

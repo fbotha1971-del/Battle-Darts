@@ -190,6 +190,18 @@ test('Kricket over HTTP: bat, then bowl', { skip }, async () => {
   assert.deepEqual([innings[0].runs, innings[0].wickets], [60, 4])
 })
 
+test("7's over HTTP: both sides go for 1", { skip }, async () => {
+  const ana = await member('Ana')
+  const { code } = (await ana.call('POST', '/api/games', { game: 'sevens' })).body
+  await ana.act(code, { type: 'add_player', name: 'Ben' })
+  assert.equal((await ana.act(code, { type: 'start' })).status, 200)
+  assert.equal((await ana.act(code, { type: 'hits', hits: [4] })).status, 400)
+  assert.equal((await ana.act(code, { type: 'hits', hits: [1, 3] })).status, 200)
+  assert.equal((await ana.act(code, { type: 'hits', hits: [] })).status, 200)
+  const { cards, number } = (await ana.see(code)).game.sevens!
+  assert.deepEqual([cards.map((c) => c.total), number], [[4, 0], 2])
+})
+
 test('the spectator link hides even your own numbers and never shows you as online', { skip }, async () => {
   const ana = await member('Ana')
   const ben = browser()

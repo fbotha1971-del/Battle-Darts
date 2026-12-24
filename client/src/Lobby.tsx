@@ -7,7 +7,7 @@ import { QR } from './Share.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
 import { InviteToWatch } from './Watch.tsx'
 
-export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket' }
+export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket', sevens: "7's" }
 
 export function JoinForm({ snap, me, joined, watch, goHome }: {
   snap: Snapshot
