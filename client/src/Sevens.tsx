@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { DARTS_PER_TURN, type GameView } from '../../shared/game.ts'
 import { LAST_NUMBER, numberIn, pointsFor, type Go, type Hit, type Penalty } from '../../shared/sevens.ts'
-import { SideHead, TakeBack, WinnerScreen, type ScoreboardProps as Props } from './Scoreboard.tsx'
+import { HIT_NAME, SideHead, TakeBack, WinnerScreen, type ScoreboardProps as Props } from './Scoreboard.tsx'
 import { useUnsaved } from './update.ts'
 
-const HIT_NAME: Record<Hit, string> = { 1: 'Single', 2: 'Double', 3: 'Treble' }
 const PENALTY_NAME: Record<Penalty, string> = { halved: 'Halved', wiped: 'All gone', lost: 'No 7' }
 
 const nameOf = (game: GameView, seatId: string | null) => game.seats.find((s) => s.id === seatId)?.name ?? ''
