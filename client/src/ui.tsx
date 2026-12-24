@@ -3,6 +3,7 @@ import { MarkIcon } from './Board.tsx'
 import { NUMBERS_PER_SIDE, type GameView, type Mark } from '../../shared/game.ts'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
+import { SevensRules } from './Sevens.tsx'
 import { X01Rules } from './X01.tsx'
 
 export function Notice({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
@@ -107,6 +108,7 @@ export function Key({ mark, children }: { mark: Mark; children: ReactNode }) {
 export function Rules({ game }: { game?: Pick<GameView, 'game' | 'level'> }) {
   if (!game || game.game === 'battle') return <BattleRules />
   if (game.game === 'kricket') return <KricketRules />
+  if (game.game === 'sevens') return <SevensRules />
   return game.game === 'killer' ? <KillerRules level={game.level} /> : <X01Rules start={game.game} />
 }
 

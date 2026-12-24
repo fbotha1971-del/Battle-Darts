@@ -5,6 +5,7 @@ import { useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { Board, dartLabel, dartWords, type PlacedDart } from './Board.tsx'
 import { KillerPlay, ROW_NAME } from './Killer.tsx'
 import { KricketPlay } from './Kricket.tsx'
+import { SevensPlay } from './Sevens.tsx'
 import { useUnsaved } from './update.ts'
 import { X01Play } from './X01.tsx'
 import { Key, Notice, Pips, Rules, Sheet, SureButton } from './ui.tsx'
@@ -37,7 +38,7 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'voided':
       return `${actor}: turn cancelled by agreement.`
     case 'skipped':
-      return `${actor}: turn skipped by the host.`
+      return `${(game.sevens && e.name) || actor}: turn skipped by the host.`
     case 'host_confirmed':
       return `The host confirmed a hit for ${e.targetId === me ? 'you' : owner}.`
     case 'left':
@@ -48,13 +49,22 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'won':
       if (!e.sideId) return 'Nobody is left standing.'
       return `${actor} won.`
+    case 'penalty': {
+      const missed = `${actor} missed the ${e.target}`
+      if (e.penalty === 'halved') return `${missed}. Total halved to ${e.number}.`
+      return e.penalty === 'wiped' ? `${missed} and lost all points.` : `${missed}.`
+    }
+    case 'replay':
+      return 'Nobody hit the 7. Both sides go for it again.'
     case 'tied':
+      if (game.sevens) return 'Both finished on the same score. It\'s a tie.'
       return 'All out for the same runs. It\'s a tie.'
     case 'innings':
       return `${e.targetId === me ? (isPair(game, me) ? 'Your team is' : 'You are') : `${owner} ${game.mode === 'solo' ? 'is' : 'are'}`} all out for ${e.number}. The sides swap.`
     case 'undone':
       return `${actor}: last round taken back to change it.`
     case 'round': {
+      if (e.target) return e.number ? `${e.name} scored ${e.number} on ${e.target}.` : `${e.name} hit no ${e.target}.`
       if (e.wickets) return e.wickets.length ? `${actor} bowled ${list(e.wickets)}.` : `${actor} took no wickets.`
       if (game.kricket) return `${actor} scored ${e.number} ${e.number === 1 ? 'run' : 'runs'}.`
       if (e.bust) return `${actor} went bust and stayed on ${e.left}.`
@@ -77,7 +87,7 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
   const [inviting, setInviting] = useState(false)
   const [hidden, setHidden] = useState(false)
 
-  const scoreboard = game.killer ?? game.x01 ?? game.kricket
+  const scoreboard = game.killer ?? game.x01 ?? game.kricket ?? game.sevens
   const isHost = game.hostSeatId === game.mySeatId
   const myTurn = game.turnSideId !== null && game.turnSideId === game.mySideId
   const phoneless = game.seats.find((s) => s.id === game.throwerSeatId)?.phoneless
@@ -154,6 +164,8 @@ export function Play({ live, snap, me, goHome }: { live: Live; snap: Snapshot; m
         <X01Play game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : game.kricket ? (
         <KricketPlay game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
+      ) : game.sevens ? (
+        <SevensPlay game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : game.phase === 'over' ? (
         <GameOver game={game} isHost={isHost} me={me} busy={busy} send={send} goHome={goHome} />
       ) : throwing ? (

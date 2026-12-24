@@ -15,7 +15,7 @@ export type ScoreboardProps = {
 
 /** Lets a slip be fixed until the next side has finished its round. */
 export function TakeBack({ game, busy, send }: ScoreboardProps) {
-  const id = (game.killer ?? game.x01 ?? game.kricket)?.undoSideId
+  const id = (game.killer ?? game.x01 ?? game.kricket ?? game.sevens)?.undoSideId
   if (!id) return null
   const label = id === game.mySideId ? 'Change my last round' : `Change ${game.sides.find((s) => s.id === id)!.name}'s last round`
   return <SureButton label={label} sure="Tap again to take it back" disabled={busy} onSure={() => send({ type: 'undo_round' })} />
@@ -49,7 +49,8 @@ export function WinnerScreen({ how, children, ...props }: ScoreboardProps & { ho
   const { game, isHost, me, busy, send, goHome } = props
   const winner = game.sides.find((s) => s.id === game.winnerId)
   // A game that everyone left has no winner either, but it isn't a tie.
-  const tied = game.kricket?.match.result === 'tied'
+  const result = game.kricket?.match.result ?? game.sevens?.result
+  const tied = result === 'tied'
   const won = !!winner && winner.id === game.mySideId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   return (

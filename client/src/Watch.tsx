@@ -6,6 +6,7 @@ import { KillerPlay } from './Killer.tsx'
 import { KricketPlay } from './Kricket.tsx'
 import { GAME_NAME } from './Lobby.tsx'
 import { Log } from './Play.tsx'
+import { SevensPlay } from './Sevens.tsx'
 import { SendButtons } from './Share.tsx'
 import { Key, NoGame, Pips, Rules, Sheet } from './ui.tsx'
 import { X01Play } from './X01.tsx'
@@ -39,6 +40,8 @@ export function Watch({ code, goHome }: { code: string; goHome: () => void }) {
             <X01Play {...props} />
           ) : game.kricket ? (
             <KricketPlay {...props} />
+          ) : game.sevens ? (
+            <SevensPlay {...props} />
           ) : (
             <BattleBoards game={game} />
           )}
