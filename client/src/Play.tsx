@@ -47,14 +47,15 @@ function eventText(game: GameView, e: GameEvent): string {
       if (e.targetId === me) return isPair(game, me) ? 'Your team is out.' : 'You are out.'
       return `${owner} ${isPair(game, e.targetId) ? 'are' : 'is'} out.`
     case 'won':
-      if (game.sevens?.result === 'nobody') return 'Nobody hit a 7, so nobody wins.'
       if (!e.sideId) return 'Nobody is left standing.'
       return `${actor} won.`
     case 'penalty': {
       const missed = `${actor} missed the ${e.target}`
       if (e.penalty === 'halved') return `${missed}. Total halved to ${e.number}.`
-      return e.penalty === 'wiped' ? `${missed} and lost all points.` : `${missed} and can't win.`
+      return e.penalty === 'wiped' ? `${missed} and lost all points.` : `${missed}.`
     }
+    case 'replay':
+      return 'Nobody hit the 7. Both sides go for it again.'
     case 'tied':
       if (game.sevens) return 'Both finished on the same score. It\'s a tie.'
       return 'All out for the same runs. It\'s a tie.'

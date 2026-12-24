@@ -40,10 +40,31 @@ test('most points wins only with a 7, and a side without one loses whatever its 
   assert.equal(play(six, [1]).phase, 'throwing')
   assert.equal(play(six, [1], [3, 3]).winnerId, 'side-1')
 
-  const nobody = play(six, [], [])
-  assert.deepEqual([nobody.phase, nobody.winnerId, view(nobody).result], ['over', null, 'nobody'])
   const even = play(sevens(), ...Array<Hit[]>(14).fill([1]))
   assert.deepEqual([even.phase, even.winnerId, view(even).result, even.events.at(-1)!.kind], ['over', null, 'tied', 'tied'])
+})
+
+test('points on the 6 count double', () => {
+  const g = play(sevens(), ...Array<Hit[]>(10).fill([1]))
+  assert.deepEqual(totals(play(g, [1, 2], [])), [51, 15])
+})
+
+test('when both sides miss the 7 they throw at it again, with equal turns, until one hits it', () => {
+  let g = play(sevens(), ...Array<Hit[]>(12).fill([1]), [], [])
+  assert.deepEqual([g.phase, g.throwerSeatId, view(g).number, view(g).round], ['throwing', 'Ana', 7, 8])
+  assert.equal(g.events.at(-1)!.kind, 'replay')
+  // Taking back the second miss also takes back the replay.
+  const back = run(g, 'Ben', { type: 'undo_round' })
+  assert.deepEqual([view(back).round, back.events.some((e) => e.kind === 'replay')], [7, false])
+  assert.equal(play(back, [1]).winnerId, 'side-2')
+
+  g = play(g, [], [])
+  assert.equal(view(g).round, 9)
+  assert.equal(play(g, [1]).phase, 'throwing')
+  assert.equal(play(g, [1], []).winnerId, 'side-1')
+  assert.equal(play(g, [], [1]).winnerId, 'side-2')
+  assert.equal(play(g, [1], [2]).winnerId, 'side-2')
+  assert.equal(view(play(g, [1], [1])).result, 'tied')
 })
 
 test('the whole team throws at a number before the other team, and one hit is enough', () => {

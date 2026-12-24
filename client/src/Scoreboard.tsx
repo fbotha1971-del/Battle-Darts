@@ -51,14 +51,13 @@ export function WinnerScreen({ how, children, ...props }: ScoreboardProps & { ho
   // A game that everyone left has no winner either, but it isn't a tie.
   const result = game.kricket?.match.result ?? game.sevens?.result
   const tied = result === 'tied'
-  const nobody = result === 'nobody'
   const won = !!winner && winner.id === game.mySideId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   return (
     <>
       <div className={won ? 'status win' : 'status'}>
-        <h1>{won ? 'You win' : winner ? `${winner.name} wins` : tied ? "It's a tie" : nobody ? 'No winner' : 'Game over'}</h1>
-        {(winner || tied || nobody) && <p>{how}</p>}
+        <h1>{won ? 'You win' : winner ? `${winner.name} wins` : tied ? "It's a tie" : 'Game over'}</h1>
+        {(winner || tied) && <p>{how}</p>}
       </div>
       {children}
       <TakeBack {...props} />

@@ -80,7 +80,7 @@ export function Home({ me, error, refresh, open }: Props) {
             </button>
             <button disabled={busy} onClick={() => create('sevens')}>
               <strong>7's</strong>
-              <small>From 1 to 7, and don't miss the 7</small>
+              <small>From 1 to 7, with traps on the way</small>
             </button>
           </div>
           <button onClick={() => setScanning(true)}>Scan to join a game</button>

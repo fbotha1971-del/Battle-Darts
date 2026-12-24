@@ -3,7 +3,7 @@ import {
 } from './killer.ts'
 import { checkBat, checkBowl, matchFor, type Bat, type Bowl, type Delivery, type Match } from './kricket.ts'
 import {
-  checkHits, nextNumber, pointsFor, sevensCard, sevensResult,
+  checkHits, LAST_NUMBER, nextRound, numberIn, pointsFor, sevensCard, sevensResult,
   type Hit, type Penalty, type SevensCard, type SevensResult, type Throw,
 } from './sevens.ts'
 import { checkVisit, leftFor, type Visit, type VisitEntry } from './x01.ts'
@@ -83,6 +83,7 @@ export type EventKind =
   | 'innings'
   | 'tied'
   | 'penalty'
+  | 'replay'
 
 export type GameEvent = {
   id: number
@@ -313,8 +314,8 @@ const sevensCards = (state: GameState) => state.sides.map((s) => sevensCard(s.id
 /** 7's: who in the side that is up still has to throw at its number, the current thrower included. */
 function sevensToThrow(state: GameState): Seat[] {
   const side = state.sides[state.turnSide]!
-  const number = nextNumber(sevensCard(side.id, state.throws))
-  const threw = state.throws.filter((t) => t.sideId === side.id && t.number === number).map((t) => t.seatId)
+  const round = nextRound(sevensCard(side.id, state.throws))
+  const threw = state.throws.filter((t) => t.sideId === side.id && t.round === round).map((t) => t.seatId)
   return state.seats.filter((s) => side.seatIds.includes(s.id) && !s.gone && !threw.includes(s.id))
 }
 
@@ -327,9 +328,12 @@ function afterThrow(state: GameState) {
     last.ends = true
     const { goes, total } = sevensCard(side.id, state.throws)
     const { penalty } = goes.at(-1)!
-    if (penalty) log(state, 'penalty', { sideId: side.id, target: last.number, penalty, number: total })
+    if (penalty) log(state, 'penalty', { sideId: side.id, target: numberIn(last.round), penalty, number: total })
   }
-  if (!finishIfWon(state)) endTurn(state, more)
+  if (finishIfWon(state)) return
+  const rounds = sevensCards(state).map(nextRound)
+  if (!more && rounds.every((round) => round === rounds[0] && round > LAST_NUMBER)) log(state, 'replay')
+  endTurn(state, more)
 }
 
 /** Scoreboards: you mark your own side's card, and the host marks for sides without a phone. */
@@ -496,8 +500,9 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       need(canMark(next, seatId, current), 'It is not your turn.')
       const hits = checkHits(action.hits)
       if (typeof hits === 'string') throw new RuleError(hits)
-      const number = nextNumber(sevensCard(current!.id, next.throws))
-      next.throws.push({ turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId, number, hits, ends: false })
+      const round = nextRound(sevensCard(current!.id, next.throws))
+      const number = numberIn(round)
+      next.throws.push({ turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId, round, hits, ends: false })
       const name = next.seats.find((s) => s.id === next.throwerSeatId)?.name ?? null
       log(next, 'round', { sideId: current!.id, name, target: number, number: pointsFor(number, hits) })
       afterThrow(next)
@@ -508,7 +513,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       phase('throwing', 'over')
       const last = undoable(next, seatId)
       if (!last) throw new RuleError('That round can no longer be changed.')
-      next.events = next.events.filter((e) => e.turn < last.turn || !['round', 'won', 'innings', 'tied', 'penalty', 'skipped'].includes(e.kind))
+      next.events = next.events.filter((e) => e.turn < last.turn || !['round', 'won', 'innings', 'tied', 'penalty', 'replay', 'skipped'].includes(e.kind))
       next.phase = 'throwing'
       next.winnerId = null
       next.turn = last.turn
@@ -642,8 +647,8 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
         log(next, 'skipped', { sideId: current!.id, name })
         if (next.game === 'sevens') {
           // Every number has to be thrown at, so a skipped turn is three misses.
-          const number = nextNumber(sevensCard(current!.id, next.throws))
-          next.throws.push({ turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId, number, hits: [], ends: false })
+          const round = nextRound(sevensCard(current!.id, next.throws))
+          next.throws.push({ turn: next.turn, sideId: current!.id, seatId: next.throwerSeatId, round, hits: [], ends: false })
           afterThrow(next)
         } else endTurn(next)
       }
@@ -814,7 +819,7 @@ function finishIfWon(state: GameState): boolean {
       : state.game === 'sevens' ? sevensResult(sevensCards(state))
       : null
     tied = result === 'tied'
-    if (!finished && !tied && result !== 'nobody') return false
+    if (!finished && !tied) return false
     winner = finished ?? null
   }
   state.phase = 'over'
@@ -954,6 +959,8 @@ export type KricketView = ScoreboardView & {
 export type SevensView = ScoreboardView & {
   /** In the same order as sides. */
   cards: SevensCard[]
+  /** The round being played. After 7 it is the 7 again. */
+  round: number
   /** The number the side that is up throws at. */
   number: number
   /** Who in that side throws at it after the current thrower. */
@@ -1053,10 +1060,12 @@ export function viewFor(state: GameState, seatId: string | null): GameView {
   let sevens: SevensView | null = null
   if (state.game === 'sevens' && state.sides.length > 0) {
     const cards = sevensCards(state)
+    const round = over ? Math.max(...cards.map((c) => c.goes.length)) : nextRound(cards[state.turnSide]!)
     sevens = {
       ...scoreboard,
       cards,
-      number: nextNumber(cards[state.turnSide]!),
+      round,
+      number: numberIn(round),
       nextSeatIds: over ? [] : sevensToThrow(state).map((s) => s.id).filter((id) => id !== state.throwerSeatId),
       draft: state.throwDraft,
       result: sevensResult(cards),

@@ -10,6 +10,7 @@ column and types in its score each round, in an Easy or a Pro version. 501 and 3
 use the same two sides: type in each round's score, count down and finish on a double.
 In Kricket one side bats for runs while the other bowls 1 to 10 in order, then they swap.
 In 7's both sides throw at 1 up to 7, and pay for missing the 3, 5 or 7.
+The 6 counts double, and if both miss the 7 they throw at it again.
 
 ## How it fits together
 
