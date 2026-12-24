@@ -149,7 +149,7 @@ export type Action =
   | { type: 'round'; round: RoundEntry }
   | { type: 'visit'; score: number; bust?: boolean; double?: boolean }
   | { type: 'bat'; runs: number }
-  | { type: 'bowl'; wickets: number }
+  | { type: 'bowl'; hits: Hit[] }
   | { type: 'hits'; hits: Hit[] }
   | { type: 'undo_round' }
   | { type: 'set_mode'; mode: Mode }
@@ -529,12 +529,12 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
       } else if ('score' in last) {
         next.visits.pop()
         next.visitDraft = { score: last.score, bust: last.bust }
-      } else if ('hits' in last) {
+      } else if ('ends' in last) {
         next.throws.pop()
         next.throwDraft = last.hits
       } else {
         next.deliveries.pop()
-        next.deliveryDraft = 'runs' in last ? { runs: last.runs } : { wickets: last.wickets }
+        next.deliveryDraft = 'runs' in last ? { runs: last.runs } : { wickets: last.wickets, hits: last.hits }
       }
       log(next, 'undone', { sideId: last.sideId })
       return next

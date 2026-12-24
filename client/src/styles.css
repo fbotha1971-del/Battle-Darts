@@ -291,18 +291,17 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .kricket .total { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1.05; }
 .scoreboard.kricket tbody td { padding-top: 0.7rem; border: 0; background: none; vertical-align: top; }
 .kricket .whose { overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.35rem; }
-.wickets { display: grid; grid-auto-flow: column; grid-template: repeat(5, 3rem) / 1fr 1fr; gap: 0.35rem; }
-.wickets li { display: grid; border-radius: 8px; background: var(--panel); font: 400 1.5rem var(--display); }
-.wickets li > span, .scoreboard .wickets button { display: grid; place-items: center; width: 100%; min-height: 3rem; border-radius: 8px; }
+.wickets { display: grid; grid-auto-flow: column; grid-template: repeat(5, 2.4rem) / 1fr 1fr; gap: 0.35rem; }
+.wickets li { display: grid; place-items: center; border-radius: 8px; background: var(--panel); font: 400 1.5rem var(--display); }
 .wickets .waiting { opacity: 0.55; }
 .wickets .down { color: var(--dim); }
 .wickets .down b { position: relative; }
 .wickets .down b::after { content: ''; position: absolute; inset: calc(50% - 2px) -0.5rem auto; height: 4px; border-radius: 2px; background: var(--own); }
 .wickets .fresh { color: var(--bone); }
 .wickets b { font-weight: 400; padding-inline: 0.25rem; }
-.scoreboard .wickets button.next { background: var(--bone); color: var(--ink); }
+.wickets li.next { background: var(--bone); color: var(--ink); }
 
-/* 7's */
+/* 7's, and bowling in Kricket */
 .sevens .total { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1; }
 .sevens .target .mid { background: var(--bone); color: var(--ink); }
 .sevens .fresh { color: var(--taken); }

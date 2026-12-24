@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import type { Me } from '../../shared/api.ts'
 import type { Action, GameView } from '../../shared/game.ts'
+import type { Hit } from '../../shared/sevens.ts'
 import { SureButton } from './ui.tsx'
+
+export const HIT_NAME: Record<Hit, string> = { 1: 'Single', 2: 'Double', 3: 'Treble' }
 
 /** What the scoreboard games, all but Battle Darts, have in common. */
 export type ScoreboardProps = {

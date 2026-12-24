@@ -1,3 +1,4 @@
+import { type Hit } from './sevens.ts'
 import { canScore, MAX_TURN_SCORE } from './x01.ts'
 
 /**
@@ -13,10 +14,15 @@ import { canScore, MAX_TURN_SCORE } from './x01.ts'
 export const WICKETS = 10
 /** Three trebles. */
 export const MAX_ROUND_WICKETS = 9
+const MAX_HITS = 3
 
 export type Bat = { runs: number }
 /** How many numbers went down. A single takes one, a double two and a treble three. */
-export type Bowl = { wickets: number }
+export type Bowl = {
+  wickets: number
+  /** The darts that hit, in order. Turns saved by an older version don't have it. */
+  hits?: Hit[]
+}
 export type Delivery = (Bat | Bowl) & { turn: number; sideId: string; seatId: string | null }
 
 /** One side's batting. */
@@ -57,15 +63,22 @@ export function checkBat(raw: any): Bat | string {
   return { runs }
 }
 
-/** The most wickets one bowling turn can take. */
-export const mostWickets = (down: number) => Math.min(MAX_ROUND_WICKETS, WICKETS - down)
+/** Wickets down after these hits. A treble on 9 takes only the two that are left. */
+export const wicketsAfter = (down: number, hits: Hit[]) => hits.reduce<number>((n, hit) => Math.min(WICKETS, n + hit), down)
 
 /** Checks a bowling turn. Returns it cleaned up, or what is wrong with it. */
 export function checkBowl(raw: any, down: number): Bowl | string {
-  const wickets = raw?.wickets
-  if (!Number.isInteger(wickets) || wickets < 0 || wickets > MAX_ROUND_WICKETS) {
-    return `Three darts take from 0 to ${MAX_ROUND_WICKETS} wickets.`
+  // A phone still on the previous version sends only how many wickets fell.
+  if (raw?.hits === undefined) {
+    const wickets = raw?.wickets
+    if (!Number.isInteger(wickets) || wickets < 0 || wickets > MAX_ROUND_WICKETS) {
+      return `Three darts take from 0 to ${MAX_ROUND_WICKETS} wickets.`
+    }
+    return wickets > WICKETS - down ? `Only ${WICKETS - down} left to take.` : { wickets }
   }
-  if (wickets > mostWickets(down)) return `Only ${WICKETS - down} left to take.`
-  return { wickets }
+  const hits = raw.hits
+  if (!Array.isArray(hits) || !hits.every((h) => h === 1 || h === 2 || h === 3)) return 'Those hits are not on the board.'
+  if (hits.length > MAX_HITS) return 'You only have three darts.'
+  if (hits.length > 0 && wicketsAfter(down, hits.slice(0, -1)) === WICKETS) return 'They are already all out.'
+  return { wickets: wicketsAfter(down, hits) - down, hits: [...hits] }
 }

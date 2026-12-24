@@ -183,9 +183,9 @@ test('Kricket over HTTP: bat, then bowl', { skip }, async () => {
   const { code } = (await ana.call('POST', '/api/games', { game: 'kricket' })).body
   await ana.act(code, { type: 'add_player', name: 'Ben' })
   assert.equal((await ana.act(code, { type: 'start' })).status, 200)
-  assert.equal((await ana.act(code, { type: 'bowl', wickets: 1 })).status, 400)
+  assert.equal((await ana.act(code, { type: 'bowl', hits: [1] })).status, 400)
   assert.equal((await ana.act(code, { type: 'bat', runs: 60 })).status, 200)
-  assert.equal((await ana.act(code, { type: 'bowl', wickets: 4 })).status, 200)
+  assert.equal((await ana.act(code, { type: 'bowl', hits: [1, 3] })).status, 200)
   const { innings } = (await ana.see(code)).game.kricket!.match
   assert.deepEqual([innings[0].runs, innings[0].wickets], [60, 4])
 })

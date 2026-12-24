@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { GameView } from '../../shared/game.ts'
-import { checkBat, mostWickets, WICKETS } from '../../shared/kricket.ts'
-import { SideHead, TakeBack, WinnerScreen, type ScoreboardProps as Props } from './Scoreboard.tsx'
+import { DARTS_PER_TURN, type GameView } from '../../shared/game.ts'
+import { checkBat, wicketsAfter, WICKETS } from '../../shared/kricket.ts'
+import type { Hit } from '../../shared/sevens.ts'
+import { HIT_NAME, SideHead, TakeBack, WinnerScreen, type ScoreboardProps as Props } from './Scoreboard.tsx'
 import { useUnsaved } from './update.ts'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -93,27 +94,40 @@ function Bowling(props: Props) {
   const { game, busy, send } = props
   const { match, draft } = game.kricket!
   const before = match.innings[match.current].wickets
-  const [taken, setTaken] = useState(draft && 'wickets' in draft ? draft.wickets : 0)
-  useUnsaved(taken > 0)
+  const [hits, setHits] = useState<Hit[]>((draft && 'wickets' in draft && draft.hits) || [])
+  useUnsaved(hits.length > 0)
 
-  const down = before + taken
-  const full = taken === mostWickets(before)
+  const down = wicketsAfter(before, hits)
+  const allOut = down === WICKETS
+  const full = hits.length === DARTS_PER_TURN || allOut
+  const next = Math.min(down + 1, WICKETS)
 
   return (
     <>
       <div className="status">
         <h1>{heading(game, false)}</h1>
-        <p>{down === WICKETS ? 'All out!' : full ? 'That is the most three darts can take.' : `Tap ${down + 1} when you hit it.`}</p>
+        <p>{allOut ? 'All out!' : `Next number: ${next}.`}</p>
       </div>
-      <Scores game={game} taken={taken} onStrike={full ? undefined : () => setTaken(taken + 1)} />
+      <Scores game={game} taken={down - before} />
       <div className="round">
-        <button disabled={taken === 0} onClick={() => setTaken(taken - 1)}>
+        <div className="thirds" role="group" aria-label="Darts that hit">
+          {([1, 2, 3] as const).map((hit) => (
+            <button key={hit} disabled={full} onClick={() => setHits([...hits, hit])}>
+              {HIT_NAME[hit]} <b>{next}</b>
+            </button>
+          ))}
+        </div>
+        <button disabled={hits.length === 0} onClick={() => setHits(hits.slice(0, -1))}>
           Undo
         </button>
-        <button className="primary" disabled={busy} onClick={() => send({ type: 'bowl', wickets: taken })}>
-          {taken === 0 ? 'No wicket, next' : 'Finish round'}
+        <button className="primary" disabled={busy} onClick={() => send({ type: 'bowl', hits })}>
+          {hits.length === 0 ? 'No wicket, next' : 'Finish round'}
         </button>
-        <p className="quiet">A double strikes out two numbers, a treble three.</p>
+        <p className="quiet" aria-live="polite">
+          {hits.length === 0
+            ? 'Tap once for each dart that hits. Leave out misses.'
+            : `${hits.map((hit) => HIT_NAME[hit]).join(' + ')}: ${plural(down - before, 'wicket')}.`}
+        </p>
       </div>
       <TakeBack {...props} />
     </>
@@ -121,11 +135,10 @@ function Bowling(props: Props) {
 }
 
 /** Each side's runs, and under them the other side's ten wickets, which it strikes out by bowling. */
-function Scores({ game, taken = 0, onStrike }: {
+function Scores({ game, taken = 0 }: {
   game: GameView
   /** Struck out this round and not sent yet. */
   taken?: number
-  onStrike?: () => void
 }) {
   const { innings, current } = game.kricket!.match
   const over = game.phase === 'over'
@@ -147,19 +160,12 @@ function Scores({ game, taken = 0, onStrike }: {
         <ol className="wickets">
           {Array.from({ length: WICKETS }, (_, n) => {
             const struck = n < down
-            const state = struck ? (n >= down - fresh ? 'down fresh' : 'down') : bowling ? '' : 'waiting'
+            const next = bowling && n === down
+            const state = struck ? (n >= down - fresh ? 'down fresh' : 'down') : next ? 'next' : bowling ? '' : 'waiting'
             return (
-              <li key={n}>
-                {bowling && onStrike && n === down ? (
-                  <button className="next" aria-label={`Strike out ${n + 1}`} onClick={onStrike}>
-                    {n + 1}
-                  </button>
-                ) : (
-                  <span className={state}>
-                    <b>{n + 1}</b>
-                    {struck && <span className="sr"> out</span>}
-                  </span>
-                )}
+              <li key={n} className={state}>
+                <b>{n + 1}</b>
+                {struck && <span className="sr"> out</span>}
               </li>
             )
           })}
@@ -211,8 +217,8 @@ export function KricketRules() {
       <ul>
         <li>The app draws who bats first. The batsman throws first, then the two sides take turns, three darts each.</li>
         <li>Batting: everything your three darts score counts as runs. Add them up and type them in.</li>
-        <li>Bowling: hit 1 to 10 in order, and tap each number to strike it out. Each one is a wicket.</li>
-        <li>A double takes two wickets, the number you hit and the one after it, so tap both. A treble takes three.</li>
+        <li>Bowling: hit 1 to 10 in order, each one a wicket. Tap Single, Double or Treble for every dart that hits the next number.</li>
+        <li>A double takes two wickets, the number you hit and the one after it. A treble takes three.</li>
         <li>All ten down ends the innings, and the runs stop. Then the sides swap.</li>
         <li>The second side to bat wins as soon as it passes the first side's runs. All out on the same runs is a tie.</li>
         <li>In teams, partners share a score and take turns throwing.</li>
