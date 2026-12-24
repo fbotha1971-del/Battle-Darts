@@ -6,7 +6,7 @@ import { Board } from './Board.tsx'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
 import { Scan } from './Scan.tsx'
-import { SendButtons } from './Share.tsx'
+import { QR, SendButtons } from './Share.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
 import { X01Rules } from './X01.tsx'
 
@@ -22,6 +22,7 @@ export function Home({ me, error, refresh, open }: Props) {
   const [busy, setBusy] = useState(false)
   const [rules, setRules] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const resume = me?.games[0]
 
   const create = async (game: GameName) => {
@@ -97,17 +98,24 @@ export function Home({ me, error, refresh, open }: Props) {
 
       <section>
         <h2>Invite friends to the app</h2>
-        <p className="quiet">Send them a link so they can start games of their own.</p>
+        <p className="quiet">Send them a link, or let them scan a code from your phone.</p>
         <SendButtons
           subject="Join me on Battle Darts"
           text="Join me on Battle Darts. It's Battleships on a real dartboard, with Killer, 501, 301 and Kricket too. Open the link and create an account to start your own games."
           url={location.origin}
         />
+        <button onClick={() => setInviting(true)}>Scan to invite</button>
       </section>
       <button className="plain" onClick={() => setRules(true)}>
         How to play
       </button>
       {scanning && <Scan found={open} onClose={() => setScanning(false)} />}
+      {inviting && (
+        <Sheet title="Scan to invite" onClose={() => setInviting(false)}>
+          <p>Ask your friend to point their phone's camera at this code. It opens Battle Darts, where they can create an account.</p>
+          <QR url={location.origin} label="QR code to open Battle Darts" />
+        </Sheet>
+      )}
       {rules && (
         <Sheet title="How to play" onClose={() => setRules(false)}>
           <h3>Battle Darts</h3>
