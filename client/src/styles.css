@@ -120,6 +120,7 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .bar button { font-size: 0.95rem; white-space: nowrap; }
 .invite { display: flex; align-items: center; gap: 1.1rem; }
 .qr { flex: 0 0 min(52%, 15rem); background: var(--bone); border-radius: 10px; }
+.sheet .qr { flex: none; align-self: center; width: min(100%, 20rem); }
 .qr path { fill: var(--ink); }
 .big-code { font: 400 clamp(1.7rem, 8.5vw, 2.6rem)/1.1 var(--display); letter-spacing: 0.06em; }
 .invite .quiet { margin: 0.4rem 0 0.8rem; }

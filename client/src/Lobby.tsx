@@ -1,9 +1,9 @@
-import QRCode from 'qrcode'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { Me, Snapshot } from '../../shared/api.ts'
 import { GAMES, isScoreboard, maxPlayers, startProblem, typedPartner, type GameName, type Seat } from '../../shared/game.ts'
 import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { SignIn } from './Home.tsx'
+import { QR } from './Share.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
 import { InviteToWatch } from './Watch.tsx'
 
@@ -68,21 +68,6 @@ export function JoinForm({ snap, me, joined, watch, goHome }: {
         </form>
       )}
     </main>
-  )
-}
-
-function QR({ url }: { url: string }) {
-  const { size, path } = useMemo(() => {
-    const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' })
-    let d = ''
-    for (let y = 0; y < modules.size; y++)
-      for (let x = 0; x < modules.size; x++) if (modules.get(y, x)) d += `M${x} ${y}h1v1h-1z`
-    return { size: modules.size, path: d }
-  }, [url])
-  return (
-    <svg className="qr" viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label="QR code to join this game">
-      <path d={path} />
-    </svg>
   )
 }
 
@@ -155,7 +140,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         </button>
       </header>
       <div className="invite">
-        <QR url={url} />
+        <QR url={url} label="QR code to join this game" />
         <div>
           <p className="big-code">{game.code}</p>
           <p className="quiet">{full ? `All ${game.seats.length} players are in.` : 'Scan to join. No account needed.'}</p>
