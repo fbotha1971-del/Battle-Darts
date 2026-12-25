@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GameView } from '../../shared/game.ts'
 import {
-  addRound, checkRound, isOpen, MARKS_TO_OPEN, MAX_ROUND_MARKS, ROWS, scoringRows,
+  addRound, checkRound, hitValue, isOpen, MARKS_TO_OPEN, MAX_ROUND_MARKS, ROWS, scoringRows,
   type Card, type Level, type Row, type RoundEntry,
 } from '../../shared/killer.ts'
 import { useUnsaved } from './update.ts'
@@ -38,22 +38,38 @@ function Marking(props: Props) {
   const card = cards.find((c) => c.sideId === game.turnSideId)!
   const opponent = cards.find((c) => c !== card)!
   const [started, setStarted] = useState(card.started || (draft?.started ?? false))
-  // Taps in order, so that Undo takes off the latest one.
-  const [taps, setTaps] = useState<Row[]>(() =>
-    ROWS.flatMap((row) => Array.from({ length: draft?.marks[row] ?? 0 }, () => row)),
+  // Taps in order, so that Undo takes off the latest one. A tap marks a number
+  // that isn't open yet, and scores points on one that is.
+  const [taps, setTaps] = useState<{ row: Row; points: number }[]>(() =>
+    ROWS.flatMap((row) => Array.from({ length: draft?.marks[row] ?? 0 }, () => ({ row, points: 0 }))),
   )
   const [typed, setTyped] = useState(draft?.score ? String(draft.score) : '')
 
   useUnsaved(taps.length > 0 || typed !== '' || started !== card.started)
 
   const marks: RoundEntry['marks'] = {}
-  for (const row of taps) marks[row] = (marks[row] ?? 0) + 1
+  for (const { row, points } of taps) if (!points) marks[row] = (marks[row] ?? 0) + 1
   const withMarks = addRound(card, { marks, score: 0, started })
   const scoring = scoringRows(withMarks, opponent)
-  const round: RoundEntry = { marks, score: scoring.length ? Number(typed) : 0, started }
+  const tapped = taps.reduce((sum, t) => sum + t.points, 0)
+  const score = scoring.length ? Number(typed) + tapped : 0
+  const round: RoundEntry = { marks, score, started }
   const problem = checkRound(round, card, opponent)
   const mine = game.throwerSeatId === game.mySeatId
   const who = game.seats.find((s) => s.id === game.throwerSeatId)?.name
+  const canTap = started && taps.length < MAX_ROUND_MARKS
+  const hit = (row: Row) => setTaps([...taps, { row, points: isOpen(withMarks, row) ? hitValue(row)! : 0 }])
+  const type = (value: string) => {
+    // What is typed is the whole score, so it takes in any points tapped before.
+    setTaps(taps.filter((t) => !t.points))
+    setTyped(value.replace(/\D/g, ''))
+  }
+  const byTap = scoring.filter(hitValue)
+  const byHand = scoring.filter((row) => !hitValue(row))
+  const hint = [
+    byTap.length && `Tap to score: ${byTap.join(', ')}.`,
+    byHand.length && `Type points for ${byHand.map((r) => ROW_SHORT[r]).join(', ')}.`,
+  ]
   const shanghai = () =>
     send({
       type: 'round',
@@ -79,7 +95,8 @@ function Marking(props: Props) {
         game={game}
         cards={cards.map((c) => (c === card ? { ...withMarks, total: card.total + round.score } : c))}
         fresh={marks}
-        onMark={started && taps.length < MAX_ROUND_MARKS ? (row) => setTaps([...taps, row]) : undefined}
+        onHit={canTap ? hit : undefined}
+        scoring={byTap}
       />
       <div className={started ? 'round entry' : 'round'}>
         {started ? (
@@ -91,10 +108,10 @@ function Marking(props: Props) {
                 autoComplete="off"
                 maxLength={3}
                 placeholder="0"
-                value={scoring.length ? typed : ''}
+                value={!scoring.length ? '' : tapped ? String(score) : typed}
                 disabled={!scoring.length}
                 aria-describedby="round-hint"
-                onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => type(e.target.value)}
               />
             </label>
             <button disabled={taps.length === 0} onClick={() => setTaps(taps.slice(0, -1))}>
@@ -107,7 +124,7 @@ function Marking(props: Props) {
               {typeof problem === 'string'
                 ? problem
                 : scoring.length
-                  ? `Scoring on ${scoring.map((r) => ROW_SHORT[r] ?? r).join(', ')}.`
+                  ? hint.filter(Boolean).join(' ')
                   : 'Open a number to start scoring.'}
             </p>
           </>
@@ -144,12 +161,14 @@ function Chalk({ n, fresh }: { n: number; fresh: number }) {
   )
 }
 
-function Scoreboard({ game, cards, fresh = {}, onMark }: {
+function Scoreboard({ game, cards, fresh = {}, onHit, scoring = [] }: {
   game: GameView
   cards: Card[]
   /** Marks added this round by the side that is up. */
   fresh?: RoundEntry['marks']
-  onMark?: (row: Row) => void
+  onHit?: (row: Row) => void
+  /** Rows where the side that is up scores with a tap. */
+  scoring?: Row[]
 }) {
   // Numbers run down the middle, with a side either side of them.
   const [left, right] = cards as [Card, Card]
@@ -165,8 +184,11 @@ function Scoreboard({ game, cards, fresh = {}, onMark }: {
     const said = `${n} of ${MARKS_TO_OPEN} marks${n >= MARKS_TO_OPEN ? ', open' : ''}`
     return (
       <td className={`${isUp ? 'up' : ''} ${isOpen(c, row) ? 'open' : ''}`}>
-        {isUp && onMark && n < MARKS_TO_OPEN ? (
-          <button aria-label={`Mark ${ROW_NAME[row]}, ${said}`} onClick={() => onMark(row)}>
+        {isUp && onHit && (n < MARKS_TO_OPEN || scoring.includes(row)) ? (
+          <button
+            aria-label={n < MARKS_TO_OPEN ? `Mark ${ROW_NAME[row]}, ${said}` : `Score ${hitValue(row)} on ${row}`}
+            onClick={() => onHit(row)}
+          >
             {chalk}
           </button>
         ) : (
@@ -227,7 +249,7 @@ export function KillerRules({ level }: { level?: Level }) {
         <li>Three marks open a number. They can come in different rounds. A single is one mark, a double two and a treble three.</li>
         <li>You can mark a double or treble on its number, or as one mark on the D or T row.</li>
         <li>Once a number is open, more hits on it score what the dart is worth, until the other side has closed it with three marks too.</li>
-        <li>After your three darts, tap your marks, type your score for the round and finish.</li>
+        <li>After your three darts, tap every hit and finish the round. On an open number each tap adds its points, so a double 20 is two taps. You can type the score instead, and you type it for D, T and B.</li>
         <li>You win as soon as you have everything open and the other side isn't ahead of you.</li>
         <li>
           Shanghai: hit a single, a double and a treble of the same number in one turn and you win on the spot, whatever the

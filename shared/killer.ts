@@ -40,6 +40,9 @@ export const isOpen = (card: Card, row: Row) => (card.marks[row] ?? 0) >= MARKS_
 export const scoringRows = (card: Card, opponent: Card) =>
   ROWS.filter((row) => isOpen(card, row) && !isOpen(opponent, row))
 
+/** What one more hit on an open number scores. Doubles, trebles and the bull vary, so those are typed. */
+export const hitValue = (row: Row): number | null => Number(row) || null
+
 export function addRound(card: Card, round: RoundEntry): Card {
   const marks = { ...card.marks }
   for (const row of ROWS) if (round.marks[row]) marks[row] = (marks[row] ?? 0) + round.marks[row]
