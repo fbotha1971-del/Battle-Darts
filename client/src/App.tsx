@@ -4,11 +4,15 @@ import { api, messageOf, useGame } from './api.ts'
 import { Home } from './Home.tsx'
 import { JoinForm, Lobby } from './Lobby.tsx'
 import { Play } from './Play.tsx'
+import { StatsPage } from './Stats.tsx'
 import { NoGame } from './ui.tsx'
 import { Watch } from './Watch.tsx'
 
+type Place = 'stats' | { code: string; watch: boolean } | null
+
 /** /g/CODE plays a game, /w/CODE only watches it. */
-function placeFromUrl() {
+function placeFromUrl(): Place {
+  if (/^\/stats\/?$/.test(location.pathname)) return 'stats'
   const [, kind, code] = location.pathname.match(/^\/([gw])\/([a-z]{5})\/?$/i) ?? []
   return code ? { code: code.toUpperCase(), watch: kind!.toLowerCase() === 'w' } : null
 }
@@ -34,18 +38,19 @@ export function App() {
     return () => removeEventListener('popstate', onPop)
   }, [])
 
-  const go = (next: string | null, kind: 'g' | 'w' = 'g') => {
-    history.pushState(null, '', next ? `/${kind}/${next}` : '/')
+  const go = (path: string) => {
+    history.pushState(null, '', path)
     setPlace(placeFromUrl())
     scrollTo(0, 0)
   }
 
-  if (place?.watch) return <Watch key={place.code} code={place.code} goHome={() => go(null)} />
+  if (place === 'stats') return <StatsPage me={me} error={error} refresh={refresh} goHome={() => go('/')} />
+  if (place?.watch) return <Watch key={place.code} code={place.code} goHome={() => go('/')} />
   if (place) {
     const { code } = place
-    return <Game key={code} code={code} me={me} refresh={refresh} watch={() => go(code, 'w')} goHome={() => go(null)} />
+    return <Game key={code} code={code} me={me} refresh={refresh} watch={() => go(`/w/${code}`)} goHome={() => go('/')} />
   }
-  return <Home me={me} error={error} refresh={refresh} open={(code) => go(code)} />
+  return <Home me={me} error={error} refresh={refresh} open={(code) => go(`/g/${code}`)} openStats={() => go('/stats')} />
 }
 
 function Game({ code, me, refresh, watch, goHome }: {

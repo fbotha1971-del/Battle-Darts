@@ -25,6 +25,9 @@ The 6 counts double, and if both miss the 7 they throw at it again.
 - `shared/x01.ts` holds the 501 and 301 rules, in the same way.
 - `shared/kricket.ts` holds the Kricket rules, in the same way.
 - `shared/sevens.ts` holds the rules of 7's, in the same way.
+- `shared/results.ts` works out how everyone did in a finished game. `server/stats.ts` saves that when a
+  game ends, takes it back if the last round is undone, and adds it up for the stats page at `/stats`.
+  Only friends who have both agreed see each other's stats.
 - `server/` is an Express app. It stores each game as one row in Postgres
   (Supabase) and streams changes to phones with server-sent events.
 - `client/` is a React app that can be added to a phone's home screen.
@@ -41,12 +44,15 @@ You need Node 22 and Postgres.
 ```sh
 npm install
 psql "$ADMIN_DATABASE_URL" -f db/001_init.sql   # creates the schema and the battle_darts_app role
+psql "$ADMIN_DATABASE_URL" -f db/002_stats.sql  # adds the tables for stats and friends
 psql "$ADMIN_DATABASE_URL" -c "alter role battle_darts_app password 'local'"
 
 export DATABASE_URL=postgres://battle_darts_app:local@localhost:5432/postgres
 npm run dev:server   # port 3000
 npm run dev:client   # port 5173, proxies the API
 ```
+
+New files in `db/` have to be run on the live database before the code that needs them goes live.
 
 ## Check it
 

@@ -6,6 +6,7 @@ import type { Pool } from 'pg'
 import { act, createGame, joinGame, RuleError, upgrade, viewFor, type Action, type GameState } from '../shared/game.ts'
 import type { Snapshot } from '../shared/api.ts'
 import { ensureSession, getSession, limit, login, logout, register, type Session } from './auth.ts'
+import { acceptFriend, askFriend, countRequests, friendStats, removeFriend, statsFor, trackResult } from './stats.ts'
 
 const secureRandom = () => randomInt(2 ** 32) / 2 ** 32
 // No vowels, and nothing that looks like another character.
@@ -13,6 +14,7 @@ const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXZ'
 const newCode = () => Array.from({ length: 5 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('')
 
 class NotFound extends Error {}
+class SignedOut extends Error {}
 
 type Member = { seat_id: string; session_id: string | null; user_id: string | null }
 type Row = { state: GameState; version: number }
@@ -97,11 +99,13 @@ export function createApp(db: Pool, clientDir: string) {
         'select seat_id, session_id, user_id from battle_darts.members where game_code = $1',
         [code],
       )
-      const next = await fn(upgraded(games.rows[0]), members.rows, tx as unknown as { query: Pool['query'] })
+      const row = upgraded(games.rows[0])
+      const next = await fn(row, members.rows, tx as unknown as { query: Pool['query'] })
       await tx.query(
         'update battle_darts.games set state = $2, version = version + 1, updated_at = now() where code = $1',
         [code, JSON.stringify(next)],
       )
+      await trackResult(tx as unknown as { query: Pool['query'] }, row.state, next)
       await tx.query('commit')
     } catch (err) {
       await tx.query('rollback').catch(() => {})
@@ -123,7 +127,7 @@ export function createApp(db: Pool, clientDir: string) {
 
   app.get('/api/me', async (req, res) => {
     const session = await getSession(db, req)
-    if (!session) return void res.json({ user: null, games: [] })
+    if (!session) return void res.json({ user: null, games: [], requests: 0 })
     const { rows } = await db.query(
       `select g.code
          from battle_darts.members m join battle_darts.games g on g.code = m.game_code
@@ -135,7 +139,8 @@ export function createApp(db: Pool, clientDir: string) {
         order by g.updated_at desc limit 1`,
       [session.id, session.user?.id ?? null],
     )
-    res.json({ user: session.user, games: rows.map((r) => r.code) })
+    const requests = session.user ? await countRequests(db, session.user.id) : 0
+    res.json({ user: session.user, games: rows.map((r) => r.code), requests })
   })
 
   const minutes = 60_000
@@ -146,6 +151,31 @@ export function createApp(db: Pool, clientDir: string) {
     login(db, req, res),
   )
   app.post('/api/logout', (req, res) => logout(db, req, res))
+
+  const memberId = async (req: Request) => {
+    const session = await getSession(db, req)
+    if (!session?.user) throw new SignedOut()
+    return session.user.id
+  }
+  app.get('/api/stats', async (req, res) => {
+    res.json(await statsFor(db, await memberId(req)))
+  })
+  app.get('/api/friends/:id/stats', async (req, res) => {
+    res.json(await friendStats(db, await memberId(req), req.params.id))
+  })
+  app.post('/api/friends', limit(30, 60 * minutes, perIp), async (req, res) => {
+    await askFriend(db, await memberId(req), req.body)
+    res.json({ ok: true })
+  })
+  app.post('/api/friends/:id/accept', async (req, res) => {
+    const accepted = await acceptFriend(db, await memberId(req), req.params.id)
+    if (!accepted) throw new RuleError('That request is no longer there.')
+    res.json({ ok: true })
+  })
+  app.post('/api/friends/:id/remove', async (req, res) => {
+    await removeFriend(db, await memberId(req), req.params.id)
+    res.json({ ok: true })
+  })
 
   app.post('/api/games', limit(30, 60 * minutes, perIp), async (req, res) => {
     const session = await getSession(db, req)
@@ -252,6 +282,7 @@ export function createApp(db: Pool, clientDir: string) {
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err)
     if (err instanceof RuleError) return void res.status(400).json({ error: err.message })
+    if (err instanceof SignedOut) return void res.status(401).json({ error: 'Sign in to see your stats.' })
     if (err instanceof NotFound) return void res.status(404).json({ error: 'There is no game with that code.' })
     if (err.status >= 400 && err.status < 500) return void res.status(err.status).json({ error: 'Bad request.' })
     console.error(err)

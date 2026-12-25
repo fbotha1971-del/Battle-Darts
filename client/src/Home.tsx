@@ -16,9 +16,10 @@ type Props = {
   error: string | null
   refresh: () => Promise<void>
   open: (code: string) => void
+  openStats: () => void
 }
 
-export function Home({ me, error, refresh, open }: Props) {
+export function Home({ me, error, refresh, open, openStats }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rules, setRules] = useState(false)
@@ -84,6 +85,10 @@ export function Home({ me, error, refresh, open }: Props) {
             </button>
           </div>
           <button onClick={() => setScanning(true)}>Scan to join a game</button>
+          <button onClick={openStats}>
+            Stats and friends
+            {me.requests > 0 && <span className="count">{me.requests === 1 ? '1 request' : `${me.requests} requests`}</span>}
+          </button>
           <p className="quiet">
             Signed in as {me.user.name}.{' '}
             <button className="plain" onClick={() => void api('POST', '/logout', {}).then(refresh)}>

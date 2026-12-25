@@ -4,7 +4,8 @@ import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 import pg from 'pg'
 import { createApp } from '../server/app.ts'
-import type { Snapshot } from '../shared/api.ts'
+import { saveMissingResults } from '../server/stats.ts'
+import type { Snapshot, Stats } from '../shared/api.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const skip = url ? false : 'TEST_DATABASE_URL is not set'
@@ -220,4 +221,105 @@ test('the spectator link hides even your own numbers and never shows you as onli
   assert.deepEqual((await ben.see(code)).online, [])
   stream.close()
   assert.equal((await browser().act(code, { type: 'host_skip' })).status, 400)
+})
+
+/** A 301 that the host marks for both sides. Whoever starts wins it. */
+async function finish301(host: ReturnType<typeof browser>, code: string) {
+  await host.act(code, { type: 'start' })
+  for (const visit of [{ score: 180 }, { score: 100 }, { score: 121, double: true }]) {
+    const r = await host.act(code, { type: 'visit', ...visit })
+    assert.equal(r.status, 200, r.body.error)
+  }
+}
+const statsOf = async (b: ReturnType<typeof browser>) => (await b.call('GET', '/api/stats')).body as Stats
+
+test('stats count finished games once, through an undo and a rematch', { skip }, async () => {
+  const ana = await member('Ana')
+  assert.equal((await browser().call('GET', '/api/stats')).status, 401)
+  const { code } = (await ana.call('POST', '/api/games', { game: '301' })).body
+  await ana.act(code, { type: 'add_player', name: 'Ben' })
+  await finish301(ana, code)
+  assert.equal((await statsOf(ana)).games[0]!.played, 1)
+
+  await ana.act(code, { type: 'undo_round' })
+  assert.deepEqual((await statsOf(ana)).games, [])
+  await ana.act(code, { type: 'visit', score: 121, double: true })
+  await ana.act(code, { type: 'rematch' })
+  await finish301(ana, code)
+
+  const { games, guests } = await statsOf(ana)
+  assert.deepEqual([games.length, games[0]!.game, games[0]!.played], [1, '301', 2])
+  assert.equal(guests.length, 1)
+  assert.equal(guests[0]!.name, 'Ben')
+  assert.deepEqual([guests[0]!.score, guests[0]!.myScore].sort(), [0, 201])
+})
+
+test('only the last three guests are listed, newest first', { skip }, async () => {
+  const ana = await member('Ana')
+  for (const name of ['Ben', 'Cas', 'Dee', 'Eli', 'ben']) {
+    const { code } = (await ana.call('POST', '/api/games', { game: '301' })).body
+    await ana.act(code, { type: 'add_player', name })
+    await finish301(ana, code)
+  }
+  assert.deepEqual((await statsOf(ana)).guests.map((g) => g.name), ['ben', 'Eli', 'Dee'])
+})
+
+test('games that finished before results were kept are added once', { skip }, async () => {
+  const ana = await member('Ana')
+  const { code } = (await ana.call('POST', '/api/games', { game: '301' })).body
+  await ana.act(code, { type: 'add_player', name: 'Ben' })
+  await finish301(ana, code)
+  await db.query('delete from battle_darts.results where game_code = $1', [code])
+  await saveMissingResults(db)
+  await saveMissingResults(db)
+  assert.equal((await statsOf(ana)).games[0]!.played, 1)
+})
+
+test('friends see stats only after both agree, and guests stay private', { skip }, async () => {
+  const [ana, ben, cas] = [await member('Ana'), await member('Ben'), await member('Cas')]
+  const idOf = async (b: ReturnType<typeof browser>) => (await b.call('GET', '/api/me')).body.user.id as string
+  const [anaId, benId] = [await idOf(ana), await idOf(ben)]
+  const see = (b: ReturnType<typeof browser>, id: string) => b.call('GET', `/api/friends/${id}/stats`)
+
+  assert.equal((await ana.call('POST', '/api/friends', { email: 'nobody@example.com' })).status, 400)
+  assert.equal((await ana.call('POST', '/api/friends', { email: ana.email })).status, 400)
+  assert.equal((await ana.call('POST', '/api/friends', { userId: benId })).status, 400, 'never played together')
+  assert.equal((await ana.call('POST', '/api/friends', { email: ben.email.toUpperCase() })).status, 200)
+  assert.equal((await ana.call('POST', '/api/friends', { email: ben.email })).status, 200, 'asking twice is harmless')
+  // The name behind an email stays hidden until they accept.
+  assert.deepEqual((await statsOf(ana)).sent, [{ id: benId, name: ben.email.toLowerCase() }])
+  assert.equal((await see(ana, benId)).status, 400)
+  assert.equal((await see(ben, anaId)).status, 400)
+  assert.equal((await ana.call('POST', `/api/friends/${benId}/accept`)).status, 400, 'you cannot accept for them')
+  assert.equal((await ben.call('GET', '/api/me')).body.requests, 1)
+  assert.deepEqual((await statsOf(ben)).requests, [{ id: anaId, name: 'Ana' }])
+
+  assert.equal((await ben.call('POST', `/api/friends/${anaId}/accept`)).status, 200)
+  assert.deepEqual((await see(ana, benId)).body, { name: 'Ben', games: [] })
+  assert.equal((await see(ben, anaId)).status, 200)
+  assert.equal((await see(cas, anaId)).status, 400)
+  assert.equal((await see(cas, 'nonsense')).status, 400)
+
+  await ben.call('POST', `/api/friends/${anaId}/remove`)
+  assert.equal((await see(ana, benId)).status, 400)
+})
+
+test('members who played together are suggested, and asking each other makes friends', { skip }, async () => {
+  const [ana, ben] = [await member('Ana'), await member('Ben')]
+  const { code } = (await ana.call('POST', '/api/games', { game: '301' })).body
+  await ben.call('POST', `/api/games/${code}/join`, { name: 'Benny' })
+  await ana.act(code, { type: 'start' })
+  for (const visit of [{ score: 180 }, { score: 100 }, { score: 121, double: true }]) {
+    const { game } = await ana.see(code)
+    const up = game.throwerSeatId === game.mySeatId ? ana : ben
+    await up.act(code, { type: 'visit', ...visit })
+  }
+  const mine = await statsOf(ana)
+  assert.deepEqual([mine.guests, mine.suggestions.map((p) => p.name)], [[], ['Ben']])
+  await ana.call('POST', '/api/friends', { userId: mine.suggestions[0]!.id })
+  const theirs = await statsOf(ben)
+  assert.deepEqual([theirs.suggestions, theirs.requests.length], [[], 1])
+  await ben.call('POST', '/api/friends', { email: ana.email })
+  assert.equal((await statsOf(ana)).friends.length, 1)
+  assert.equal(mine.games[0]!.won + theirs.games[0]!.won, 1)
 })
