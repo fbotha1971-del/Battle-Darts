@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { Me } from '../../shared/api.ts'
 import { api, messageOf } from './api.ts'
-import type { GameName } from '../../shared/game.ts'
+import { GAME_NAME, GAMES, type GameName } from '../../shared/game.ts'
+import { canStart, priceOf, rand } from '../../shared/pricing.ts'
 import { Board } from './Board.tsx'
 import { KillerRules } from './Killer.tsx'
 import { KricketRules } from './Kricket.tsx'
+import { AccessNote, PaySheet } from './Pay.tsx'
 import { Scan } from './Scan.tsx'
 import { QR, SendButtons } from './Share.tsx'
 import { Notice, Rules, Sheet } from './ui.tsx'
@@ -19,13 +21,25 @@ type Props = {
   openStats: () => void
 }
 
+const TAGLINE: Record<GameName, string> = {
+  battle: 'Hunt their secret numbers',
+  killer: 'Scoreboard, Easy or Pro',
+  501: 'Count down, finish on a double',
+  301: 'The shorter countdown',
+  kricket: 'Bat for runs, then bowl them out',
+  sevens: 'From 1 to 7, with traps on the way',
+}
+
 export function Home({ me, error, refresh, open, openStats }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rules, setRules] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [inviting, setInviting] = useState(false)
+  /** The game they want to unlock, or null for all of them. */
+  const [paying, setPaying] = useState<{ game: GameName | null } | null>(null)
   const resume = me?.games[0]
+  const access = me?.access
 
   const create = async (game: GameName) => {
     setBusy(true)
@@ -61,29 +75,17 @@ export function Home({ me, error, refresh, open, openStats }: Props) {
         <section>
           <h2>Start a game</h2>
           <div className="side-by-side games">
-            <button disabled={busy} onClick={() => create('battle')}>
-              <strong>Battle Darts</strong>
-              <small>Hunt their secret numbers</small>
-            </button>
-            <button disabled={busy} onClick={() => create('killer')}>
-              <strong>Killer</strong>
-              <small>Scoreboard, Easy or Pro</small>
-            </button>
-            {(['501', '301'] as const).map((game) => (
-              <button key={game} disabled={busy} onClick={() => create(game)}>
-                <strong>{game}</strong>
-                <small>{game === '501' ? 'Count down, finish on a double' : 'The shorter countdown'}</small>
-              </button>
-            ))}
-            <button disabled={busy} onClick={() => create('kricket')}>
-              <strong>Kricket</strong>
-              <small>Bat for runs, then bowl them out</small>
-            </button>
-            <button disabled={busy} onClick={() => create('sevens')}>
-              <strong>7's</strong>
-              <small>From 1 to 7, with traps on the way</small>
-            </button>
+            {GAMES.map((game) => {
+              const locked = access && !canStart(access, game)
+              return (
+                <button key={game} disabled={busy} onClick={() => (locked ? setPaying({ game }) : create(game))}>
+                  <strong>{GAME_NAME[game]}</strong>
+                  <small>{locked ? `Unlock for ${rand(priceOf(access, game)!)}` : TAGLINE[game]}</small>
+                </button>
+              )
+            })}
           </div>
+          {access && <AccessNote access={access} unlock={() => setPaying({ game: null })} />}
           <button onClick={() => setScanning(true)}>Scan to join a game</button>
           <button onClick={openStats}>
             Stats and friends
@@ -119,6 +121,7 @@ export function Home({ me, error, refresh, open, openStats }: Props) {
       <button className="plain" onClick={() => setRules(true)}>
         How to play
       </button>
+      {paying && access && <PaySheet access={access} game={paying.game} onClose={() => setPaying(null)} />}
       {scanning && <Scan found={open} onClose={() => setScanning(false)} />}
       {inviting && (
         <Sheet title="Scan to invite" onClose={() => setInviting(false)}>

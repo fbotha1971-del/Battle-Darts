@@ -24,7 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: |
-          psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 -f db/001_init.sql -f db/002_stats.sql \
+          psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 -f db/001_init.sql -f db/002_stats.sql -f db/003_payments.sql \
             -c "alter role battle_darts_app password 'ci'"
       - run: npm test
         env:

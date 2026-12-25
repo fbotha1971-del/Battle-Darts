@@ -4,15 +4,18 @@ import { api, messageOf, useGame } from './api.ts'
 import { Home } from './Home.tsx'
 import { JoinForm, Lobby } from './Lobby.tsx'
 import { Play } from './Play.tsx'
+import { PayPage } from './Pay.tsx'
 import { StatsPage } from './Stats.tsx'
 import { NoGame } from './ui.tsx'
 import { Watch } from './Watch.tsx'
 
-type Place = 'stats' | { code: string; watch: boolean } | null
+type Place = 'stats' | { payment: string } | { code: string; watch: boolean } | null
 
 /** /g/CODE plays a game, /w/CODE only watches it. */
 function placeFromUrl(): Place {
   if (/^\/stats\/?$/.test(location.pathname)) return 'stats'
+  const payment = location.pathname.match(/^\/pay\/([0-9a-f-]{36})\/?$/i)?.[1]
+  if (payment) return { payment }
   const [, kind, code] = location.pathname.match(/^\/([gw])\/([a-z]{5})\/?$/i) ?? []
   return code ? { code: code.toUpperCase(), watch: kind!.toLowerCase() === 'w' } : null
 }
@@ -38,6 +41,13 @@ export function App() {
     return () => removeEventListener('popstate', onPop)
   }, [])
 
+  // They may have paid in another window.
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && void refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refresh])
+
   const go = (path: string) => {
     history.pushState(null, '', path)
     setPlace(placeFromUrl())
@@ -45,6 +55,9 @@ export function App() {
   }
 
   if (place === 'stats') return <StatsPage me={me} error={error} refresh={refresh} goHome={() => go('/')} />
+  if (place && 'payment' in place) {
+    return <PayPage id={place.payment} me={me} refresh={refresh} open={(code) => go(`/g/${code}`)} goHome={() => go('/')} />
+  }
   if (place?.watch) return <Watch key={place.code} code={place.code} goHome={() => go('/')} />
   if (place) {
     const { code } = place

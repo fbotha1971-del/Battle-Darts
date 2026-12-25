@@ -21,6 +21,7 @@ export const DARTS_PER_TURN = 3
 
 export const GAMES = ['battle', 'killer', '501', '301', 'kricket', 'sevens'] as const
 export type GameName = (typeof GAMES)[number]
+export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket', sevens: "7's" }
 
 /** Every game but Battle Darts: two sides who type in their own scores. */
 export const isScoreboard = (game: GameName) => game !== 'battle'
