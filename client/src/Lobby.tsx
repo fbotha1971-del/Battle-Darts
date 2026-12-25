@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Me, Snapshot } from '../../shared/api.ts'
-import { GAMES, isScoreboard, maxPlayers, startProblem, typedPartner, type GameName, type Seat } from '../../shared/game.ts'
+import { GAME_NAME, GAMES, isScoreboard, maxPlayers, startProblem, typedPartner, type Seat } from '../../shared/game.ts'
 import { api, messageOf, useAct, useSteady, useWakeLock, type Live } from './api.ts'
 import { SignIn } from './Home.tsx'
+import { canStart, isUnlocked } from '../../shared/pricing.ts'
+import { PaySheet } from './Pay.tsx'
 import { QR } from './Share.tsx'
 import { Notice, Rules, Sheet, SureButton } from './ui.tsx'
 import { InviteToWatch } from './Watch.tsx'
-
-export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket', sevens: "7's" }
 
 export function JoinForm({ snap, me, joined, watch, goHome }: {
   snap: Snapshot
@@ -84,6 +84,10 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
   const [rules, setRules] = useState(false)
   const [copied, setCopied] = useState(false)
   const [inviting, setInviting] = useState(false)
+  const [paying, setPaying] = useState(false)
+  // The last game may have used up a free one.
+  useEffect(() => void refresh(), [refresh])
+  const access = me?.access
   const isHost = game.hostSeatId === game.mySeatId
   const host = game.seats.find((s) => s.id === game.hostSeatId)
   const mySeat = game.seats.find((s) => s.id === game.mySeatId)!
@@ -247,9 +251,25 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
       {isHost ? (
         <div className="foot">
           {problem && <p className="quiet">{problem}</p>}
-          <button className="primary" disabled={busy || !!problem || !me?.user} onClick={() => send({ type: 'start' })}>
-            {isScoreboard(game.game) ? `Start ${GAME_NAME[game.game]}` : 'Deal the numbers and start'}
-          </button>
+          {access && !canStart(access, game.game) ? (
+            <>
+              <p className="quiet">Your free games are used up. Unlock {GAME_NAME[game.game]} to start it.</p>
+              <button className="primary" onClick={() => setPaying(true)}>
+                Unlock {GAME_NAME[game.game]}
+              </button>
+            </>
+          ) : (
+            <>
+              {access && !isUnlocked(access, game.game) && (
+                <p className="quiet">
+                  {access.freeLeft === 1 ? 'This is your last free game.' : `Starting uses 1 of your ${access.freeLeft} free games.`}
+                </p>
+              )}
+              <button className="primary" disabled={busy || !!problem || !me?.user} onClick={() => send({ type: 'start' })}>
+                {isScoreboard(game.game) ? `Start ${GAME_NAME[game.game]}` : 'Deal the numbers and start'}
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="foot">
@@ -266,6 +286,7 @@ export function Lobby({ live, snap, me, refresh, goHome }: {
         </div>
       )}
       {!live.connected && <p className="offline">Reconnecting…</p>}
+      {paying && access && <PaySheet access={access} game={game.game} code={game.code} onClose={() => setPaying(false)} />}
       {inviting && <InviteToWatch game={game} onClose={() => setInviting(false)} />}
       {rules && (
         <Sheet title="How to play" onClose={() => setRules(false)}>

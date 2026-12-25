@@ -5,7 +5,10 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type { Pool } from 'pg'
 import { act, createGame, joinGame, RuleError, upgrade, viewFor, type Action, type GameState } from '../shared/game.ts'
 import type { Snapshot } from '../shared/api.ts'
+import { seesAllStats } from '../shared/pricing.ts'
 import { ensureSession, getSession, limit, login, logout, register, type Session } from './auth.ts'
+import type { Payfast } from './payfast.ts'
+import { accessOf, onNotification, payForStart, paymentStatus, startPayment } from './payments.ts'
 import { acceptFriend, askFriend, countRequests, friendStats, removeFriend, statsFor, trackResult } from './stats.ts'
 
 const secureRandom = () => randomInt(2 ** 32) / 2 ** 32
@@ -21,14 +24,16 @@ type Row = { state: GameState; version: number }
 const upgraded = (row: Row): Row => ({ ...row, state: upgrade(row.state) })
 type Listener = { session: Session | null; res: Response }
 
-export function createApp(db: Pool, clientDir: string) {
+export function createApp(db: Pool, clientDir: string, payfast: Payfast | null = null) {
   const app = express()
   app.set('trust proxy', 1)
   app.disable('x-powered-by')
+  // The pay form may go to Payfast, which passes people on between its own sites.
+  const payTo = payfast ? ` ${payfast.origin} https://*.payfast.co.za https://*.payfast.io` : ''
   app.use((_req, res, next) => {
     res.set({
       'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        `default-src 'self'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${payTo}`,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
     })
@@ -127,7 +132,7 @@ export function createApp(db: Pool, clientDir: string) {
 
   app.get('/api/me', async (req, res) => {
     const session = await getSession(db, req)
-    if (!session) return void res.json({ user: null, games: [], requests: 0 })
+    if (!session) return void res.json({ user: null, games: [], requests: 0, access: null })
     const { rows } = await db.query(
       `select g.code
          from battle_darts.members m join battle_darts.games g on g.code = m.game_code
@@ -139,8 +144,10 @@ export function createApp(db: Pool, clientDir: string) {
         order by g.updated_at desc limit 1`,
       [session.id, session.user?.id ?? null],
     )
-    const requests = session.user ? await countRequests(db, session.user.id) : 0
-    res.json({ user: session.user, games: rows.map((r) => r.code), requests })
+    const [requests, access] = session.user
+      ? await Promise.all([countRequests(db, session.user.id), accessOf(db, payfast, session.user.id)])
+      : [0, null]
+    res.json({ user: session.user, games: rows.map((r) => r.code), requests, access })
   })
 
   const minutes = 60_000
@@ -158,10 +165,15 @@ export function createApp(db: Pool, clientDir: string) {
     return session.user.id
   }
   app.get('/api/stats', async (req, res) => {
-    res.json(await statsFor(db, await memberId(req)))
+    const id = await memberId(req)
+    res.json(await statsFor(db, id, seesAllStats(await accessOf(db, payfast, id))))
   })
   app.get('/api/friends/:id/stats', async (req, res) => {
-    res.json(await friendStats(db, await memberId(req), req.params.id))
+    const id = await memberId(req)
+    if (!seesAllStats(await accessOf(db, payfast, id))) {
+      throw new RuleError("Friends' stats are for members who have unlocked a game.")
+    }
+    res.json(await friendStats(db, id, req.params.id))
   })
   app.post('/api/friends', limit(30, 60 * minutes, perIp), async (req, res) => {
     await askFriend(db, await memberId(req), req.body)
@@ -176,6 +188,16 @@ export function createApp(db: Pool, clientDir: string) {
     await removeFriend(db, await memberId(req), req.params.id)
     res.json({ ok: true })
   })
+
+  app.post('/api/payments', limit(30, 60 * minutes, perIp), async (req, res) => {
+    res.status(201).json(await startPayment(db, payfast, await memberId(req), req))
+  })
+  app.get('/api/payments/:id', async (req, res) => {
+    res.json(await paymentStatus(db, await memberId(req), req.params.id))
+  })
+  app.post('/api/payfast/notify', express.text({ type: 'application/x-www-form-urlencoded', limit: '20kb' }), (req, res) =>
+    onNotification(db, payfast, req, res),
+  )
 
   app.post('/api/games', limit(30, 60 * minutes, perIp), async (req, res) => {
     const session = await getSession(db, req)
@@ -246,7 +268,7 @@ export function createApp(db: Pool, clientDir: string) {
     const code = codeOf(req)
     const session = await getSession(db, req)
     const action = req.body?.action as Action
-    await change(code, async (row, members) => {
+    await change(code, async (row, members, tx) => {
       const seatId = seatOf(members, row.state, session)
       if (!seatId) throw new RuleError('You are not in this game.')
       // A second tap, or a tap on an old screen, must not count twice.
@@ -264,7 +286,9 @@ export function createApp(db: Pool, clientDir: string) {
           throw new RuleError('Only a registered member can start a game. Sign in first.')
         }
       }
-      return act(row.state, seatId, action ?? ({} as Action), secureRandom)
+      const next = act(row.state, seatId, action ?? ({} as Action), secureRandom)
+      if (action?.type === 'start') await payForStart(tx, payfast, session!.user!.id, next.game)
+      return next
     })
     res.json({ ok: true })
   })
@@ -282,7 +306,7 @@ export function createApp(db: Pool, clientDir: string) {
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err)
     if (err instanceof RuleError) return void res.status(400).json({ error: err.message })
-    if (err instanceof SignedOut) return void res.status(401).json({ error: 'Sign in to see your stats.' })
+    if (err instanceof SignedOut) return void res.status(401).json({ error: 'Sign in first.' })
     if (err instanceof NotFound) return void res.status(404).json({ error: 'There is no game with that code.' })
     if (err.status >= 400 && err.status < 500) return void res.status(err.status).json({ error: 'Bad request.' })
     console.error(err)

@@ -1,4 +1,5 @@
 import type { GameName, GameView } from './game.ts'
+import type { Access } from './pricing.ts'
 import type { Outcome } from './results.ts'
 
 /** What a phone gets each time anything in its game changes. */
@@ -14,7 +15,12 @@ export type Me = {
   games: string[]
   /** Friend requests waiting for an answer. */
   requests: number
+  /** Null when signed out. */
+  access: Access | null
 }
+
+/** A form for the browser to post to Payfast. */
+export type Checkout = { url: string; fields: string[][] }
 
 export type Person = { id: string; name: string }
 
@@ -46,6 +52,8 @@ export type GuestScore = {
 }
 
 export type Stats = {
+  /** Averages and friends' stats are left out, because they haven't paid for a game. */
+  locked: boolean
   games: GameStats[]
   guests: GuestScore[]
   friends: Person[]

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FriendStats, GameStats, GuestScore, Me, Person, Stats } from '../../shared/api.ts'
-import type { GameName } from '../../shared/game.ts'
+import { GAME_NAME, type GameName } from '../../shared/game.ts'
 import { api, messageOf } from './api.ts'
 import { SignIn } from './Home.tsx'
-import { GAME_NAME } from './Lobby.tsx'
+import { PaySheet } from './Pay.tsx'
 import { Notice, Sheet, SureButton } from './ui.tsx'
 
 type Props = {
@@ -23,7 +23,7 @@ export function StatsPage({ me, error, refresh, goHome }: Props) {
       </header>
       <h1>Stats and friends</h1>
       <Notice>{error}</Notice>
-      {me?.user && <MyStats key={me.user.id} />}
+      {me?.user && <MyStats key={me.user.id} me={me} />}
       {me && !me.user && (
         <section>
           <p>Sign in to see your stats.</p>
@@ -34,7 +34,8 @@ export function StatsPage({ me, error, refresh, goHome }: Props) {
   )
 }
 
-function MyStats() {
+function MyStats({ me }: { me: Me }) {
+  const [paying, setPaying] = useState(false)
   const [stats, setStats] = useState<Stats | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -64,7 +65,13 @@ function MyStats() {
   return (
     <>
       <Notice onClose={() => setProblem(null)}>{problem}</Notice>
-      <StatsTable games={stats.games} empty="Finish a game and it shows up here." />
+      <StatsTable games={stats.games} locked={stats.locked} empty="Finish a game and it shows up here." />
+      {stats.locked && (
+        <section>
+          <p>Unlock a game to see your averages and your friends' stats.</p>
+          <button onClick={() => setPaying(true)}>See the prices</button>
+        </section>
+      )}
 
       <section>
         <h2>Last guests</h2>
@@ -100,7 +107,7 @@ function MyStats() {
           {stats.friends.map((p) => (
             <li key={p.id}>
               <span className="grow">{p.name}</span>
-              <button className="small" disabled={busy} aria-label={`See the stats of ${p.name}`} onClick={() => see(p.id)}>
+              <button className="small" disabled={busy} aria-label={`See the stats of ${p.name}`} onClick={() => (stats.locked ? setPaying(true) : see(p.id))}>
                 See stats
               </button>
               <SureButton label="Remove" sure="Tap to remove" disabled={busy} onSure={() => post(`/friends/${p.id}/remove`)} />
@@ -124,6 +131,7 @@ function MyStats() {
         )}
       </section>
 
+      {paying && me.access && <PaySheet access={me.access} onClose={() => setPaying(false)} />}
       {friend && (
         <Sheet title={friend.name} onClose={() => setFriend(null)}>
           <StatsTable games={friend.games} empty={`${friend.name} hasn't finished a game yet.`} />
@@ -144,7 +152,7 @@ const AVERAGE: Record<GameName, string> = {
 
 const oneDecimal = (n: number) => n.toLocaleString('en', { maximumFractionDigits: 1 })
 
-function StatsTable({ games, empty }: { games: GameStats[]; empty: string }) {
+function StatsTable({ games, empty, locked }: { games: GameStats[]; empty: string; locked?: boolean }) {
   if (games.length === 0) return <p className="quiet">{empty}</p>
   const total = (key: 'won' | 'played') => games.reduce((sum, g) => sum + g[key], 0)
   return (
@@ -158,7 +166,7 @@ function StatsTable({ games, empty }: { games: GameStats[]; empty: string }) {
             <th scope="col">Game</th>
             <th scope="col">Won</th>
             <th scope="col">Played</th>
-            <th scope="col">Average</th>
+            {!locked && <th scope="col">Average</th>}
           </tr>
         </thead>
         <tbody>
@@ -167,11 +175,13 @@ function StatsTable({ games, empty }: { games: GameStats[]; empty: string }) {
               <th scope="row">{GAME_NAME[g.game]}</th>
               <td>{g.won}</td>
               <td>{g.played}</td>
-              <td>
-                {g.average === null ? '–' : oneDecimal(g.average)}
-                <small>{AVERAGE[g.game]}</small>
-                {g.wickets !== null && <small>{oneDecimal(g.wickets)} wickets a game</small>}
-              </td>
+              {!locked && (
+                <td>
+                  {g.average === null ? '–' : oneDecimal(g.average)}
+                  <small>{AVERAGE[g.game]}</small>
+                  {g.wickets !== null && <small>{oneDecimal(g.wickets)} wickets a game</small>}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

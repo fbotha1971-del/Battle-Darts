@@ -107,7 +107,8 @@ const playedTogether = (a: string, b: string) =>
   `exists (select from battle_darts.result_players x join battle_darts.result_players y on y.result_id = x.result_id
             where x.user_id = ${a} and y.user_id = ${b})`
 
-export async function statsFor(db: Db, userId: string): Promise<Stats> {
+/** `full` is false for members who haven't paid, who see wins but no averages. */
+export async function statsFor(db: Db, userId: string, full: boolean): Promise<Stats> {
   const [games, guests, links, suggestions] = await Promise.all([
     gameStats(db, userId),
     lastGuests(db, userId),
@@ -136,7 +137,8 @@ export async function statsFor(db: Db, userId: string): Promise<Stats> {
   ])
   const people = (keep: (link: any) => boolean): Person[] => links.rows.filter(keep).map(({ id, name }) => ({ id, name }))
   return {
-    games,
+    locked: !full,
+    games: full ? games : games.map((g) => ({ ...g, average: null, wickets: null })),
     guests,
     friends: people((l) => l.accepted),
     requests: people((l) => !l.accepted && !l.mine),
