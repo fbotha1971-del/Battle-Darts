@@ -21,33 +21,40 @@ export function SevensPlay(props: Props) {
   )
 }
 
+/** The banner on top: who throws, and what happens on this number. */
 function Heading({ game }: { game: GameView }) {
   const { number, nextSeatIds } = game.sevens!
   const mine = game.throwerSeatId === game.mySeatId
+  const next = nextSeatIds.length > 0 && `Still to throw: ${nextSeatIds.map((id) => nameOf(game, id)).join(', ')}.`
+  const notes = [standing(game), next].filter(Boolean)
   return (
-    <div className="status">
+    <div className="status win">
       <h1>{mine ? `You go for ${number}` : `${nameOf(game, game.throwerSeatId)} goes for ${number}`}</h1>
-      <p>
-        {stake(game)}
-        {nextSeatIds.length > 0 && ` Still to throw: ${nextSeatIds.map((id) => nameOf(game, id)).join(', ')}.`}
-      </p>
+      <p className="stake">{stake(game)}</p>
+      {notes.length > 0 && <p>{notes.join(' ')}</p>}
     </div>
   )
 }
 
-/** What hangs on this number for the side that is up. */
+/** What happens on this number. Both sides read it, so it doesn't say "you". */
 function stake(game: GameView) {
+  const { number } = game.sevens!
+  if (number === 3) return 'No 3: the score halves.'
+  if (number === 5) return 'No 5: all points are lost.'
+  if (number === 6) return 'All darts in the 6 count double.'
+  if (number === 7) return 'No 7: the game is lost.'
+  return `All darts in the ${number} count.`
+}
+
+/** How this number has gone so far, when that matters. */
+function standing(game: GameView) {
   const { cards, round, number } = game.sevens!
-  const go = cards.find((c) => c.sideId === game.turnSideId)!.goes[round - 1]
-  if (number === 6) return 'Points on the 6 count double.'
-  if (![3, 5, 7].includes(number)) return `Only darts in the ${number} count.`
-  if (go?.hit) return `The ${number} is safe. More hits add points.`
-  if (number === 3) return 'No 3 halves the total.'
-  if (number === 5) return 'No 5 loses all the points.'
-  const other = cards.find((c) => c.sideId !== game.turnSideId)!.goes[round - 1]
-  if (other?.hit) return 'No 7 loses the game.'
-  if (other) return 'The other side missed. Hit the 7 to win.'
-  return round > LAST_NUMBER ? 'Nobody hit the 7, so both sides go again.' : 'You need a 7 to win.'
+  if (![3, 5, 7].includes(number)) return null
+  const go = (up: boolean) => cards.find((c) => (c.sideId === game.turnSideId) === up)!.goes[round - 1]
+  if (go(true)?.hit) return `The ${number} is safe.`
+  if (number !== LAST_NUMBER) return null
+  if (go(false)) return go(false)!.hit ? 'The other side has its 7.' : 'The other side missed.'
+  return round > LAST_NUMBER ? 'Both sides missed, so both go again.' : 'If both sides miss, both go again.'
 }
 
 function Marking(props: Props) {
@@ -78,7 +85,7 @@ function Marking(props: Props) {
         </button>
         <p className="quiet" aria-live="polite">
           {hits.length === 0
-            ? `Tap once for each dart that hits the ${number}. Leave out misses.`
+            ? `Tap once for each dart that hits the ${number}.`
             : `${hits.map((hit) => HIT_NAME[hit]).join(' + ')}: ${points} ${points === 1 ? 'point' : 'points'}.`}
         </p>
       </div>
