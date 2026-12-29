@@ -67,6 +67,23 @@ test('when both sides miss the 7 they throw at it again, with equal turns, until
   assert.equal(view(play(g, [1], [1])).result, 'tied')
 })
 
+test('the sides take turns to start a rematch, whatever the draw says', () => {
+  let g = sevens()
+  for (const starter of ['Ben', 'Ana', 'Ben']) {
+    g = play(g, ...Array<Hit[]>(14).fill([1]))
+    g = run(run(g, 'Ana', { type: 'rematch' }), 'Ana', { type: 'start' })
+    assert.equal(g.throwerSeatId, starter)
+  }
+})
+
+test('the host does not always open for their team', () => {
+  let g = createGame('ABCDE', { id: 'Ana', name: 'Ana' }, 'sevens')
+  for (const n of ['Ben', 'Cas', 'Dee']) g = joinGame(g, { id: n, name: n })
+  g = run(g, 'Ana', { type: 'set_mode', mode: 'teams' })
+  const openers = Array.from({ length: 200 }, () => act(g, 'Ana', { type: 'start' }, Math.random).throwerSeatId)
+  assert.deepEqual([...new Set(openers)].sort(), ['Ana', 'Ben', 'Cas', 'Dee'])
+})
+
 test('the whole team throws at a number before the other team, and one hit is enough', () => {
   let g = sevens(['Ana', 'Ben', 'Cas', 'Dee'], true)
   const order: string[] = []
