@@ -21,7 +21,8 @@ export const DARTS_PER_TURN = 3
 
 export const GAMES = ['battle', 'killer', '501', '301', 'kricket', 'sevens'] as const
 export type GameName = (typeof GAMES)[number]
-export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Kricket', sevens: "7's" }
+/** 'kricket' was the first spelling. Saved games and results have it, so the id stays. */
+export const GAME_NAME: Record<GameName, string> = { battle: 'Battle Darts', killer: 'Killer', 501: '501', 301: '301', kricket: 'Cricket', sevens: "7's" }
 
 /** Every game but Battle Darts: two sides who type in their own scores. */
 export const isScoreboard = (game: GameName) => game !== 'battle'
@@ -105,7 +106,7 @@ export type GameEvent = {
   left?: number
   /** 501 and 301: the round didn't count. */
   bust?: boolean
-  /** Kricket: the numbers bowled in this round. */
+  /** Cricket: the numbers bowled in this round. */
   wickets?: number[]
   /** 7's: the number thrown at. */
   target?: number
@@ -124,7 +125,7 @@ export type GameState = {
   /** 501 and 301 only: every turn, and one that was taken back. */
   visits: Visit[]
   visitDraft: VisitEntry | null
-  /** Kricket only: every turn, and one that was taken back. */
+  /** Cricket only: every turn, and one that was taken back. */
   deliveries: Delivery[]
   deliveryDraft: Bat | Bowl | null
   /** 7's only: every turn, and one that was taken back. */
@@ -306,7 +307,7 @@ function killerCards(state: GameState, sideId: string): [Card, Card] {
 /** 501 and 301: what a side still has to score. */
 const x01Left = (state: GameState, sideId: string) => leftFor(sideId, state.visits, Number(state.game))
 
-/** Kricket: both innings so far. Sides bat in the order they are listed. */
+/** Cricket: both innings so far. Sides bat in the order they are listed. */
 const kricketMatch = (state: GameState): Match => matchFor(state.sides.map((s) => s.id), state.deliveries)
 
 /** 7's: each side's card, in the same order as the sides. */

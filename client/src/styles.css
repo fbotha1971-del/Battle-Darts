@@ -282,7 +282,7 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .round .ask { grid-column: 2 / -1; align-self: center; font-weight: 700; }
 .round .answers { grid-column: 1 / -1; }
 
-/* Kricket */
+/* Cricket */
 .games button:last-child:nth-child(odd), .games-choice button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .kricket { border-collapse: separate; border-spacing: 0.6rem 0; margin-inline: -0.6rem; width: calc(100% + 1.2rem); }
 .kricket thead { position: static; }
@@ -301,7 +301,7 @@ input { width: 100%; min-height: 48px; padding: 0.5rem 0.8rem; background: #0c0f
 .wickets b { font-weight: 400; padding-inline: 0.25rem; }
 .wickets li.next { background: var(--bone); color: var(--ink); }
 
-/* 7's, and bowling in Kricket */
+/* 7's, and bowling in Cricket */
 .stake { font-size: 1.15rem; font-weight: 700; line-height: 1.25; }
 .sevens .total { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1; }
 .scoreboard.sevens tbody td { height: 38px; }

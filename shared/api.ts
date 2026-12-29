@@ -30,12 +30,12 @@ export type GameStats = {
   played: number
   won: number
   /**
-   * 501 and 301: points per turn. Killer and Kricket: points or runs they threw per game.
+   * 501 and 301: points per turn. Killer and Cricket: points or runs they threw per game.
    * 7's: their side's final score. Battle Darts: numbers their side knocked out per game.
    * Null when they never got a turn.
    */
   average: number | null
-  /** Kricket only, per game. */
+  /** Cricket only, per game. */
   wickets: number | null
 }
 

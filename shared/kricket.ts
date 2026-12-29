@@ -2,7 +2,7 @@ import { type Hit } from './sevens.ts'
 import { canScore, MAX_TURN_SCORE } from './x01.ts'
 
 /**
- * Kricket: one side bats and the other bowls, turn about. The batsman types in
+ * Cricket: one side bats and the other bowls, turn about. The batsman types in
  * what each turn scored, as runs. The bowler has to hit 1 to 10 in order, and
  * every number hit is a wicket. All ten down ends the innings and the sides
  * swap. Most runs wins.

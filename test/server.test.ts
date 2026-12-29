@@ -179,7 +179,7 @@ test('games saved before Killer existed still load and play', { skip }, async ()
   assert.equal(Object.keys((await ana.see(code)).game.marks).length, 3)
 })
 
-test('Kricket over HTTP: bat, then bowl', { skip }, async () => {
+test('Cricket over HTTP: bat, then bowl', { skip }, async () => {
   const ana = await member('Ana')
   const { code } = (await ana.call('POST', '/api/games', { game: 'kricket' })).body
   await ana.act(code, { type: 'add_player', name: 'Ben' })
