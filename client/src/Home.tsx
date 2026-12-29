@@ -113,7 +113,7 @@ export function Home({ me, error, refresh, open, openStats }: Props) {
         <p className="quiet">Send them a link, or let them scan a code from your phone.</p>
         <SendButtons
           subject="Join me on Battle Darts"
-          text="Join me on Battle Darts. It's Battleships on a real dartboard, with Killer, 501, 301, Kricket and 7's too. Open the link and create an account to start your own games."
+          text="Join me on Battle Darts. It's Battleships on a real dartboard, with Killer, 501, 301, Cricket and 7's too. Open the link and create an account to start your own games."
           url={location.origin}
         />
         <button onClick={() => setInviting(true)}>Scan to invite</button>
@@ -137,7 +137,7 @@ export function Home({ me, error, refresh, open, openStats }: Props) {
           <KillerRules />
           <h3>501 and 301</h3>
           <X01Rules />
-          <h3>Kricket</h3>
+          <h3>Cricket</h3>
           <KricketRules />
           <h3>7's</h3>
           <SevensRules />

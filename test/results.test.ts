@@ -32,7 +32,7 @@ test('301: a bust is a turn that scores nothing, and the score is what was left'
   assert.deepEqual([loser.outcome, loser.score, loser.points, loser.turns], ['lost', 141, 160, 2])
 })
 
-test('Kricket: runs and wickets go to whoever threw, and equal runs are a tie', () => {
+test('Cricket: runs and wickets go to whoever threw, and equal runs are a tie', () => {
   const bowl: Action = { type: 'bowl', hits: [3, 3, 3] }
   const last: Action = { type: 'bowl', hits: [1] }
   const bat = (runs: number): Action => ({ type: 'bat', runs })
