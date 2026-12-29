@@ -203,6 +203,19 @@ test("7's over HTTP: both sides go for 1", { skip }, async () => {
   assert.deepEqual([cards.map((c) => c.total), number], [[4, 0], 2])
 })
 
+test("in 7's a new game starts with the side that went second in the member's last one", { skip }, async () => {
+  const ana = await member('Ana')
+  const starters: boolean[] = []
+  for (let i = 0; i < 3; i++) {
+    const { code } = (await ana.call('POST', '/api/games', { game: 'sevens' })).body
+    await ana.act(code, { type: 'add_player', name: 'Ben' })
+    assert.equal((await ana.act(code, { type: 'start' })).status, 200)
+    const { game } = await ana.see(code)
+    starters.push(game.throwerSeatId === game.mySeatId)
+  }
+  assert.deepEqual(starters, [starters[0], !starters[0], starters[0]])
+})
+
 test('the spectator link hides even your own numbers and never shows you as online', { skip }, async () => {
   const ana = await member('Ana')
   const ben = browser()

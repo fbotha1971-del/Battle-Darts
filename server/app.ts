@@ -286,6 +286,15 @@ export function createApp(db: Pool, clientDir: string, payfast: Payfast | null =
           throw new RuleError('Only a registered member can start a game. Sign in first.')
         }
       }
+      if (action?.type === 'start' && row.state.game === 'sevens' && row.state.hostWentFirst === undefined) {
+        const last = await tx.query(
+          `select state->'sides'->0->'seatIds' ? (state->>'hostSeatId') as host_first from battle_darts.games
+           where created_by = $1 and code <> $2 and state->>'game' = 'sevens' and state->'sides'->0 is not null
+           order by updated_at desc limit 1`,
+          [session!.user!.id, code],
+        )
+        if (last.rows[0]) row.state.hostWentFirst = last.rows[0].host_first
+      }
       const next = act(row.state, seatId, action ?? ({} as Action), secureRandom)
       if (action?.type === 'start') await payForStart(tx, payfast, session!.user!.id, next.game)
       return next

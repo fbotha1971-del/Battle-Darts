@@ -4,7 +4,7 @@ import { LAST_NUMBER, numberIn, pointsFor, type Go, type Hit, type Penalty } fro
 import { HIT_NAME, SideHead, TakeBack, WinnerScreen, type ScoreboardProps as Props } from './Scoreboard.tsx'
 import { useUnsaved } from './update.ts'
 
-const PENALTY_NAME: Record<Penalty, string> = { halved: 'Halved', wiped: 'All gone', lost: 'No 7' }
+const PENALTY_NAME: Record<Penalty, string> = { halved: 'Halved', wiped: 'Lost all', lost: 'Missed' }
 
 const nameOf = (game: GameView, seatId: string | null) => game.seats.find((s) => s.id === seatId)?.name ?? ''
 
@@ -25,36 +25,35 @@ export function SevensPlay(props: Props) {
 function Heading({ game }: { game: GameView }) {
   const { number, nextSeatIds } = game.sevens!
   const mine = game.throwerSeatId === game.mySeatId
-  const next = nextSeatIds.length > 0 && `Still to throw: ${nextSeatIds.map((id) => nameOf(game, id)).join(', ')}.`
-  const notes = [standing(game), next].filter(Boolean)
   return (
     <div className="status win">
-      <h1>{mine ? `You go for ${number}` : `${nameOf(game, game.throwerSeatId)} goes for ${number}`}</h1>
-      <p className="stake">{stake(game)}</p>
-      {notes.length > 0 && <p>{notes.join(' ')}</p>}
+      <h1>{mine ? `You throw at ${number}` : `${nameOf(game, game.throwerSeatId)} throws at ${number}`}</h1>
+      <p className="stake">{explain(game)}</p>
+      {nextSeatIds.length > 0 && <p>Next to throw: {nextSeatIds.map((id) => nameOf(game, id)).join(', ')}.</p>}
     </div>
   )
 }
 
-/** What happens on this number. Both sides read it, so it doesn't say "you". */
-function stake(game: GameView) {
-  const { number } = game.sevens!
-  if (number === 3) return 'No 3: the score halves.'
-  if (number === 5) return 'No 5: all points are lost.'
-  if (number === 6) return 'All darts in the 6 count double.'
-  if (number === 7) return 'No 7: the game is lost.'
-  return `All darts in the ${number} count.`
-}
-
-/** How this number has gone so far, when that matters. */
-function standing(game: GameView) {
+/** What this number does, in full sentences and by name, because both sides read it. */
+function explain(game: GameView) {
   const { cards, round, number } = game.sevens!
-  if (![3, 5, 7].includes(number)) return null
+  if (number === 6) return 'Every dart that hits the 6 scores double points.'
+  if (![3, 5, 7].includes(number)) return `Every dart that hits the ${number} scores points. Other numbers don't count.`
+
+  const teams = game.mode === 'teams'
+  const mine = !teams && game.turnSideId === game.mySideId
+  const side = game.sides.find((s) => s.id === game.turnSideId)!.name
+  const other = game.sides.find((s) => s.id !== game.turnSideId)!.name
   const go = (up: boolean) => cards.find((c) => (c.sideId === game.turnSideId) === up)!.goes[round - 1]
-  if (go(true)?.hit) return `The ${number} is safe.`
-  if (number !== LAST_NUMBER) return null
-  if (go(false)) return go(false)!.hit ? 'The other side has its 7.' : 'The other side missed.'
-  return round > LAST_NUMBER ? 'Both sides missed, so both go again.' : 'If both sides miss, both go again.'
+  if (go(true)?.hit) return `${side} already hit the ${number}, so nothing is lost. More hits add points.`
+
+  const miss = mine ? `If you miss the ${number}, you` : teams ? `If nobody in ${side} hits the ${number}, they` : `If ${side} misses the ${number}, they`
+  if (number === 3) return `${miss} lose half ${mine ? 'your' : 'their'} points.`
+  if (number === 5) return `${miss} lose all ${mine ? 'your' : 'their'} points.`
+  if (go(false)?.hit) return `${other} hit the 7. ${miss} lose the game.`
+  if (go(false)) return `${other} missed the 7. Hit it now to win the game.`
+  if (round > LAST_NUMBER) return 'Nobody hit the 7, so both sides throw at it again.'
+  return `${miss} lose the game, unless ${other} misses it too.`
 }
 
 function Marking(props: Props) {
@@ -81,11 +80,11 @@ function Marking(props: Props) {
           Undo
         </button>
         <button className="primary" disabled={busy} onClick={() => send({ type: 'hits', hits })}>
-          {hits.length === 0 ? `No ${number}, next` : 'Finish round'}
+          {hits.length === 0 ? 'No hits' : 'Finish round'}
         </button>
         <p className="quiet" aria-live="polite">
           {hits.length === 0
-            ? `Tap once for each dart that hits the ${number}.`
+            ? `Tap a button for each dart that hit the ${number}.`
             : `${hits.map((hit) => HIT_NAME[hit]).join(' + ')}: ${points} ${points === 1 ? 'point' : 'points'}.`}
         </p>
       </div>
@@ -108,7 +107,7 @@ function Scores({ game, fresh = 0 }: {
     const card = cards[i]!
     const up = card.sideId === game.turnSideId
     const lost = over && card.goes[round - 1]?.penalty === 'lost'
-    return <SideHead game={game} sideId={card.sideId} total={card.total + (up ? fresh : 0)} note={lost ? 'No 7, lost' : undefined} />
+    return <SideHead game={game} sideId={card.sideId} total={card.total + (up ? fresh : 0)} note={lost ? 'Missed the 7' : undefined} />
   }
   const cell = (i: 0 | 1, n: number) => {
     const card = cards[i]!
@@ -180,16 +179,32 @@ function Result(props: Props) {
 export function SevensRules() {
   return (
     <div className="rules">
-      <p>One player against one, or two teams of 2, 3 or 4. Everyone goes for 1, then 2, and so on up to 7. Most points wins.</p>
+      <p>
+        One player against one, or two teams of 2, 3 or 4. You throw at the 1 first, then the 2, and so on up to the 7. Only
+        the number you are on counts.
+      </p>
       <ul>
-        <li>Everyone in the first side throws three darts at the 1, then everyone in the other side. Then both go for 2.</li>
-        <li>Only darts in the number you are going for count. A single 4 scores 4, a double 8 and a treble 12.</li>
-        <li>3: if nobody in your side hits it, your total halves. Half a point is rounded up.</li>
-        <li>5: if nobody in your side hits it, you lose all your points.</li>
-        <li>6: everything you score on it counts double.</li>
-        <li>7: if nobody in your side hits it and the other side does, you lose, whatever your score.</li>
-        <li>If both sides miss the 7, both go for it again, until at least one hits it.</li>
-        <li>If both sides hit the 7, the most points wins. The same score is a tie.</li>
+        <li>Everyone gets three darts at each number. One side finishes the number, then the other side throws at it.</li>
+        <li>A double counts twice and a treble three times. On the 4, a single is 4 points, a double 8 and a treble 12.</li>
+        <li>
+          <strong>1, 2 and 4:</strong> just score as many points as you can.
+        </li>
+        <li>
+          <strong>3:</strong> miss it with all your darts and you lose half your points. Half a point is rounded up.
+        </li>
+        <li>
+          <strong>5:</strong> miss it with all your darts and you lose all your points.
+        </li>
+        <li>
+          <strong>6:</strong> every hit scores double points, so a single 6 is worth 12.
+        </li>
+        <li>
+          <strong>7:</strong> miss it with all your darts and you lose the game, even if you have more points. If both sides
+          miss, both throw at the 7 again.
+        </li>
+        <li>In a team, one hit by any player is enough to be safe on the 3, 5 or 7.</li>
+        <li>If both sides hit the 7, the side with the most points wins. The same points is a tie.</li>
+        <li>The app draws who starts your first game. After that, the side that went second starts the next one.</li>
       </ul>
     </div>
   )

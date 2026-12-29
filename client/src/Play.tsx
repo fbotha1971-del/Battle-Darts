@@ -51,11 +51,11 @@ function eventText(game: GameView, e: GameEvent): string {
       return `${actor} won.`
     case 'penalty': {
       const missed = `${actor} missed the ${e.target}`
-      if (e.penalty === 'halved') return `${missed}. Total halved to ${e.number}.`
+      if (e.penalty === 'halved') return `${missed} and lost half their points. ${e.number} left.`
       return e.penalty === 'wiped' ? `${missed} and lost all points.` : `${missed}.`
     }
     case 'replay':
-      return 'Nobody hit the 7. Both sides go for it again.'
+      return 'Nobody hit the 7. Both sides throw at it again.'
     case 'tied':
       if (game.sevens) return 'Both finished on the same score. It\'s a tie.'
       return 'All out for the same runs. It\'s a tie.'
@@ -64,7 +64,7 @@ function eventText(game: GameView, e: GameEvent): string {
     case 'undone':
       return `${actor}: last round taken back to change it.`
     case 'round': {
-      if (e.target) return e.number ? `${e.name} scored ${e.number} on ${e.target}.` : `${e.name} hit no ${e.target}.`
+      if (e.target) return e.number ? `${e.name} scored ${e.number} on ${e.target}.` : `${e.name} missed the ${e.target}.`
       if (e.wickets) return e.wickets.length ? `${actor} bowled ${list(e.wickets)}.` : `${actor} took no wickets.`
       if (game.kricket) return `${actor} scored ${e.number} ${e.number === 1 ? 'run' : 'runs'}.`
       if (e.bust) return `${actor} went bust and stayed on ${e.left}.`

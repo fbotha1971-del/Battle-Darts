@@ -131,6 +131,8 @@ export type GameState = {
   /** 7's only: every turn, and one that was taken back. */
   throws: Throw[]
   throwDraft: Hit[] | null
+  /** 7's, before the start: whether the host's side threw first last time, so that it goes second now. */
+  hostWentFirst?: boolean
   mode: Mode
   phase: Phase
   hostSeatId: string
@@ -673,6 +675,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
     case 'rematch':
       phase('over')
       host()
+      if (next.game === 'sevens') next.hostWentFirst = hostSideFirst(next)
       next.phase = 'lobby'
       next.seats = next.seats.filter((s) => !s.gone)
       next.sides = []
@@ -722,6 +725,8 @@ export function startProblem({ game, mode, seats }: Pick<GameState, 'game' | 'mo
   return without === undefined ? null : `Team ${without + 1} needs a phone to see its secret numbers.`
 }
 
+const hostSideFirst = (state: GameState) => state.sides[0]!.seatIds.includes(state.hostSeatId)
+
 function start(state: GameState, random: Random) {
   const problem = startProblem(state)
   if (problem) throw new RuleError(problem)
@@ -732,7 +737,16 @@ function start(state: GameState, random: Random) {
       : [state.seats.filter((s) => s.team === 0), state.seats.filter((s) => s.team === 1)]
 
   const deck = shuffle(Array.from({ length: 20 }, (_, i) => i + 1), random)
-  state.sides = shuffle(groups, random).map((group, i) => ({
+  let order = shuffle(groups, random)
+  if (state.game === 'sevens') {
+    // A draw can favour the same side many games in a row, so after the first game the sides take turns.
+    const hostFirst = order[0]!.some((s) => s.id === state.hostSeatId)
+    if (hostFirst === state.hostWentFirst) order.reverse()
+    // The host is the first to sit down, and would otherwise always open for their team.
+    order = order.map((group) => shuffle(group, random))
+  }
+  delete state.hostWentFirst
+  state.sides = order.map((group, i) => ({
     id: `side-${i + 1}`,
     // Up to four names don't fit on a scoreboard.
     name:
