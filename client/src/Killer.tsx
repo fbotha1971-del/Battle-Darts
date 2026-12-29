@@ -255,6 +255,7 @@ export function KillerRules({ level }: { level?: Level }) {
           Shanghai: hit a single, a double and a treble of the same number in one turn and you win on the spot, whatever the
           score. Tap Shanghai at the top.
         </li>
+        <li>The app draws who starts your first game. After that, the side that went second starts the next one, whichever game it is.</li>
         <li>In teams, partners share a column and take turns throwing.</li>
       </ul>
       <p>

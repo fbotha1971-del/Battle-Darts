@@ -204,7 +204,7 @@ export function SevensRules() {
         </li>
         <li>In a team, one hit by any player is enough to be safe on the 3, 5 or 7.</li>
         <li>If both sides hit the 7, the side with the most points wins. The same points is a tie.</li>
-        <li>The app draws who starts your first game. After that, the side that went second starts the next one.</li>
+        <li>The app draws who starts your first game. After that, the side that went second starts the next one, whichever game it is.</li>
       </ul>
     </div>
   )

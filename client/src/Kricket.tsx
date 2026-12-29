@@ -215,7 +215,8 @@ export function KricketRules() {
     <div className="rules">
       <p>One player against one, or two teams of 2, 3 or 4. One side bats, the other bowls, then you swap. Most runs wins.</p>
       <ul>
-        <li>The app draws who bats first. The batsman throws first, then the two sides take turns, three darts each.</li>
+        <li>The app draws who bats first in your first game. After that, the side that went second starts the next one, whichever game it is.</li>
+        <li>The batsman throws first, then the two sides take turns, three darts each.</li>
         <li>Batting: everything your three darts score counts as runs. Add them up and type them in.</li>
         <li>Bowling: hit 1 to 10 in order, each one a wicket. Tap Single, Double or Treble for every dart that hits the next number.</li>
         <li>A double takes two wickets, the number you hit and the one after it. A treble takes three.</li>

@@ -183,6 +183,7 @@ export function X01Rules({ start }: { start?: string }) {
           Bust: if you go below zero, land on 1, or reach zero without a double, the whole round doesn't count and you stay
           where you were.
         </li>
+        <li>The app draws who starts your first game. After that, the side that went second starts the next one, whichever game it is.</li>
         <li>In teams, partners share a total and take turns throwing.</li>
       </ul>
     </div>

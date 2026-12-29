@@ -117,6 +117,7 @@ function BattleRules() {
     <div className="rules">
       <p>Everyone gets three secret numbers. Find the others' numbers and knock them out. Last one standing wins.</p>
       <ul>
+        <li>The app draws who starts. Whoever sets up the games never starts two in a row.</li>
         <li>Throw three darts, then tap where they landed.</li>
         <li>Two darts in the same number, or one double or treble, closes it. Hits don't carry over to your next turn.</li>
         <li>The bull doesn't count.</li>
