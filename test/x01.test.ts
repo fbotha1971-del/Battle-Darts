@@ -97,7 +97,9 @@ test('a rematch starts fresh, a side that leaves loses, and older saved games st
   let g = score(ana(x01('301'), 180, 81), 40, true)
   g = run(run(g, 'Ana', { type: 'rematch' }), 'Ana', { type: 'start' })
   assert.deepEqual(left(g), [301, 301])
-  assert.equal(run(g, 'Ben', { type: 'remove', seatId: 'Ben' }).winnerId, 'side-1')
+  // Ana started the first game, so Ben starts this one and is listed first.
+  assert.equal(g.throwerSeatId, 'Ben')
+  assert.equal(run(g, 'Ben', { type: 'remove', seatId: 'Ben' }).winnerId, 'side-2')
   const { visits, visitDraft, ...old } = createGame('ABCDE', { id: 'Ana', name: 'Ana' }, 'killer')
   assert.deepEqual(upgrade(old as GameState).visits, [])
 })

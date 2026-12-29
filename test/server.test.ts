@@ -203,17 +203,29 @@ test("7's over HTTP: both sides go for 1", { skip }, async () => {
   assert.deepEqual([cards.map((c) => c.total), number], [[4, 0], 2])
 })
 
-test("in 7's a new game starts with the side that went second in the member's last one", { skip }, async () => {
+test("a new game starts with the side that went second in the member's last one, whichever game it was", { skip }, async () => {
   const ana = await member('Ana')
   const starters: boolean[] = []
-  for (let i = 0; i < 3; i++) {
-    const { code } = (await ana.call('POST', '/api/games', { game: 'sevens' })).body
-    await ana.act(code, { type: 'add_player', name: 'Ben' })
+  const start = async (code: string) => {
     assert.equal((await ana.act(code, { type: 'start' })).status, 200)
     const { game } = await ana.see(code)
     starters.push(game.throwerSeatId === game.mySeatId)
   }
-  assert.deepEqual(starters, [starters[0], !starters[0], starters[0]])
+  let code = ''
+  for (const game of ['killer', '501', '301', 'kricket', 'sevens', '501']) {
+    code = (await ana.call('POST', '/api/games', { game })).body.code
+    await ana.act(code, { type: 'add_player', name: 'Ben' })
+    await start(code)
+  }
+  // A rematch that is set up and then left still counts the game before it.
+  const ben = (await ana.see(code)).game.seats.find((s) => s.name === 'Ben')!
+  await ana.act(code, { type: 'remove', seatId: ben.id })
+  assert.equal((await ana.act(code, { type: 'rematch' })).status, 200)
+
+  const battle = (await ana.call('POST', '/api/games', { game: 'battle' })).body.code
+  await browser().call('POST', `/api/games/${battle}/join`, { name: 'Ben' })
+  await start(battle)
+  assert.deepEqual(starters, starters.map((_, i) => (i % 2 === 0 ? starters[0] : !starters[0])))
 })
 
 test('the spectator link hides even your own numbers and never shows you as online', { skip }, async () => {

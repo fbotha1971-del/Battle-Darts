@@ -131,7 +131,7 @@ export type GameState = {
   /** 7's only: every turn, and one that was taken back. */
   throws: Throw[]
   throwDraft: Hit[] | null
-  /** 7's, before the start: whether the host's side threw first last time, so that it goes second now. */
+  /** Before the start: whether the host's side threw first in the last game, whichever game that was. */
   hostWentFirst?: boolean
   mode: Mode
   phase: Phase
@@ -675,7 +675,7 @@ export function act(state: GameState, seatId: string, action: Action, random: Ra
     case 'rematch':
       phase('over')
       host()
-      if (next.game === 'sevens') next.hostWentFirst = hostSideFirst(next)
+      next.hostWentFirst = hostSideFirst(next)
       next.phase = 'lobby'
       next.seats = next.seats.filter((s) => !s.gone)
       next.sides = []
@@ -727,6 +727,19 @@ export function startProblem({ game, mode, seats }: Pick<GameState, 'game' | 'mo
 
 const hostSideFirst = (state: GameState) => state.sides[0]!.seatIds.includes(state.hostSeatId)
 
+/**
+ * The order the sides throw in. A draw alone can favour the same side many games in a row, so after the first game
+ * two sides take turns to start. With more players the host never starts twice in a row, and still gets a fair share.
+ */
+function throwingOrder(state: GameState, groups: Seat[][], random: Random): Seat[][] {
+  if (state.hostWentFirst === undefined) return shuffle(groups, random)
+  const isHosts = (group: Seat[]) => group.some((s) => s.id === state.hostSeatId)
+  const hosts = groups.find(isHosts)!
+  const [first, ...rest] = shuffle(groups.filter((g) => g !== hosts), random)
+  const hostStarts = !state.hostWentFirst && random() * (groups.length - 1) < 1
+  return hostStarts ? [hosts, first!, ...rest] : [first!, ...shuffle([hosts, ...rest], random)]
+}
+
 function start(state: GameState, random: Random) {
   const problem = startProblem(state)
   if (problem) throw new RuleError(problem)
@@ -737,14 +750,8 @@ function start(state: GameState, random: Random) {
       : [state.seats.filter((s) => s.team === 0), state.seats.filter((s) => s.team === 1)]
 
   const deck = shuffle(Array.from({ length: 20 }, (_, i) => i + 1), random)
-  let order = shuffle(groups, random)
-  if (state.game === 'sevens') {
-    // A draw can favour the same side many games in a row, so after the first game the sides take turns.
-    const hostFirst = order[0]!.some((s) => s.id === state.hostSeatId)
-    if (hostFirst === state.hostWentFirst) order.reverse()
-    // The host is the first to sit down, and would otherwise always open for their team.
-    order = order.map((group) => shuffle(group, random))
-  }
+  // The host is the first to sit down, and would otherwise always open for their team.
+  const order = throwingOrder(state, groups, random).map((group) => shuffle(group, random))
   delete state.hostWentFirst
   state.sides = order.map((group, i) => ({
     id: `side-${i + 1}`,

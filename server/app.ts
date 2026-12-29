@@ -286,10 +286,12 @@ export function createApp(db: Pool, clientDir: string, payfast: Payfast | null =
           throw new RuleError('Only a registered member can start a game. Sign in first.')
         }
       }
-      if (action?.type === 'start' && row.state.game === 'sevens' && row.state.hostWentFirst === undefined) {
+      if (action?.type === 'start' && row.state.hostWentFirst === undefined) {
         const last = await tx.query(
-          `select state->'sides'->0->'seatIds' ? (state->>'hostSeatId') as host_first from battle_darts.games
-           where created_by = $1 and code <> $2 and state->>'game' = 'sevens' and state->'sides'->0 is not null
+          // A rematch that was set up but never started has no sides, and remembers it instead.
+          `select coalesce((state->>'hostWentFirst')::boolean, state->'sides'->0->'seatIds' ? (state->>'hostSeatId')) as host_first
+           from battle_darts.games
+           where created_by = $1 and code <> $2 and (state ? 'hostWentFirst' or state->'sides'->0 is not null)
            order by updated_at desc limit 1`,
           [session!.user!.id, code],
         )
